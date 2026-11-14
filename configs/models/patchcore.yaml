@@ -1,0 +1,17 @@
+# PatchCore (anomalib 2.7 PatchcoreModel, raw outputs; see docs/MODEL_PREPARATION.md). Proposed, NOT yet run on PIAD.
+model:
+  name: patchcore
+  backbone: wide_resnet50_2.tv_in1k
+  weights: wide_resnet50_2.tv_in1k
+  layers: [layer2, layer3]
+  coreset_sampling_ratio: 0.1       # anomalib default; seeded k-center greedy
+  num_neighbors: 9
+  image_size: 256
+  fit_batch_size: 16
+predict:
+  batch_size: 16
+  map_dtype: float32
+  checkpoint_seeds: [0]             # Phase 3B: checkpoints for seed 0 only (D27); other seeds refit deterministically
+  latency_probe_images: 20          # batch-1 latency on the first 20 test images per category (outputs discarded)
+  save_checkpoints: true            # memory bank only (~0.1 x n_fit x 1024 x 1536 x 4 B, ~140 MB / category)
+seed: 0

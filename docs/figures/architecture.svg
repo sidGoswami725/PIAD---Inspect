@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 760" width="1280" height="760" font-family="DejaVu Sans, Arial, sans-serif">
+  <title>PIAD Inspect: edge-cloud architecture</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#3b4252"/>
+    </marker>
+    <marker id="ad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8a6d00"/>
+    </marker>
+  </defs>
+  <rect width="1280" height="760" fill="#ffffff"/>
+  <text x="40" y="44" font-size="26" font-weight="700" fill="#1f2430">PIAD Inspect — edge–cloud visual inspection</text>
+  <text x="40" y="70" font-size="14" fill="#4c566a">One GPU workstation runs every service on loopback; a laptop browser connects through an SSH tunnel. Actuator: simulated.</text>
+
+  <!-- laptop -->
+  <rect x="40" y="100" width="300" height="250" rx="12" fill="#f4f6fa" stroke="#8892a6" stroke-width="1.5"/>
+  <text x="58" y="128" font-size="16" font-weight="700" fill="#1f2430">Laptop (browser only)</text>
+  <rect x="58" y="142" width="264" height="120" rx="8" fill="#ffffff" stroke="#8892a6"/>
+  <text x="72" y="166" font-size="14" font-weight="700" fill="#1f2430">Dashboard (single-page app)</text>
+  <text x="72" y="188" font-size="12.5" fill="#3b4252">Live · Overview · History · Detail</text>
+  <text x="72" y="206" font-size="12.5" fill="#3b4252">System health · Assistant</text>
+  <text x="72" y="224" font-size="12.5" fill="#3b4252">live updates (Server-Sent Events)</text>
+  <text x="72" y="244" font-size="12.5" fill="#3b4252">CSV exports</text>
+  <rect x="58" y="274" width="264" height="58" rx="8" fill="#ffffff" stroke="#8892a6"/>
+  <text x="72" y="298" font-size="14" font-weight="700" fill="#1f2430">Built-in camera (optional)</text>
+  <text x="72" y="318" font-size="12.5" fill="#3b4252">frames → /api/v1/ingest/frames</text>
+
+  <!-- tunnel -->
+  <line x1="340" y1="225" x2="420" y2="225" stroke="#3b4252" stroke-width="2" marker-end="url(#a)" marker-start="url(#a)"/>
+  <text x="350" y="212" font-size="12" fill="#3b4252">SSH</text><text x="350" y="226" font-size="12" fill="#3b4252" opacity="0">.</text>
+  <text x="350" y="246" font-size="12" fill="#3b4252">tunnel</text>
+
+  <!-- workstation -->
+  <rect x="420" y="100" width="820" height="620" rx="14" fill="#f9fafb" stroke="#4c566a" stroke-width="1.8"/>
+  <text x="440" y="128" font-size="16" font-weight="700" fill="#1f2430">GPU workstation (RTX A4000 16 GB) — loopback services</text>
+
+  <!-- backend -->
+  <rect x="440" y="142" width="500" height="420" rx="10" fill="#ffffff" stroke="#2e5aac" stroke-width="1.8"/>
+  <text x="458" y="168" font-size="15" font-weight="700" fill="#1f3f7a">Inspection backend  ·  FastAPI :8000</text>
+
+  <rect x="458" y="182" width="210" height="96" rx="8" fill="#eef3fc" stroke="#2e5aac"/>
+  <text x="472" y="204" font-size="13" font-weight="700" fill="#1f2430">Image acquisition</text>
+  <text x="472" y="223" font-size="12" fill="#3b4252">folder replay (pre-recorded)</text>
+  <text x="472" y="240" font-size="12" fill="#3b4252">browser / device camera</text>
+  <text x="472" y="257" font-size="12" fill="#3b4252">bounded queue</text>
+
+  <rect x="700" y="182" width="222" height="96" rx="8" fill="#e8f5ee" stroke="#2f7d4f"/>
+  <text x="714" y="204" font-size="13" font-weight="700" fill="#1f2430">Edge: EfficientAD-S</text>
+  <text x="714" y="223" font-size="12" fill="#3b4252">every image · score + heatmap</text>
+  <text x="714" y="240" font-size="12" fill="#3b4252">pilot, EXPERIMENTAL</text>
+  <text x="714" y="257" font-size="12" fill="#3b4252">in-process, GPU</text>
+
+  <rect x="458" y="300" width="464" height="92" rx="8" fill="#fff8e6" stroke="#b07d00"/>
+  <text x="472" y="322" font-size="13" font-weight="700" fill="#1f2430">Decision coordinator · DEMO routing policy</text>
+  <text x="472" y="342" font-size="12" fill="#3b4252">confident normal → ACCEPT · confident anomaly → REJECT</text>
+  <text x="472" y="360" font-size="12" fill="#3b4252">uncertain → PatchCore · no cloud verdict in time → REVIEW</text>
+  <text x="472" y="378" font-size="12" fill="#3b4252">no valid score → SYSTEM_FAILURE · deadline 1000 ms</text>
+
+  <rect x="458" y="410" width="148" height="70" rx="8" fill="#ffffff" stroke="#8892a6"/>
+  <text x="470" y="432" font-size="13" font-weight="700" fill="#1f2430">Actuator</text>
+  <text x="470" y="450" font-size="12" fill="#3b4252">SIMULATED</text>
+  <text x="470" y="467" font-size="12" fill="#3b4252">PASS / REJECT / HOLD</text>
+
+  <rect x="620" y="410" width="148" height="70" rx="8" fill="#ffffff" stroke="#8892a6"/>
+  <text x="632" y="432" font-size="13" font-weight="700" fill="#1f2430">SQLite + files</text>
+  <text x="632" y="450" font-size="12" fill="#3b4252">decisions, records</text>
+  <text x="632" y="467" font-size="12" fill="#3b4252">images, heatmaps</text>
+
+  <rect x="782" y="410" width="140" height="70" rx="8" fill="#ffffff" stroke="#8892a6"/>
+  <text x="794" y="432" font-size="13" font-weight="700" fill="#1f2430">Analytics</text>
+  <text x="794" y="450" font-size="12" fill="#3b4252">history, exports</text>
+  <text x="794" y="467" font-size="12" fill="#3b4252">live events</text>
+
+  <rect x="458" y="494" width="464" height="54" rx="8" fill="#f3eefb" stroke="#6b4fb3"/>
+  <text x="472" y="516" font-size="13" font-weight="700" fill="#1f2430">Assistant (read-only)</text>
+  <text x="472" y="535" font-size="12" fill="#3b4252">fixed query functions · number check · offline fallback</text>
+
+  <!-- arrows inside backend -->
+  <line x1="668" y1="230" x2="698" y2="230" stroke="#3b4252" stroke-width="1.8" marker-end="url(#a)"/>
+  <line x1="811" y1="278" x2="811" y2="298" stroke="#3b4252" stroke-width="1.8" marker-end="url(#a)"/>
+  <line x1="532" y1="392" x2="532" y2="408" stroke="#3b4252" stroke-width="1.8" marker-end="url(#a)"/>
+  <line x1="694" y1="392" x2="694" y2="408" stroke="#3b4252" stroke-width="1.8" marker-end="url(#a)"/>
+  <line x1="852" y1="392" x2="852" y2="408" stroke="#3b4252" stroke-width="1.8" marker-end="url(#a)"/>
+
+  <!-- cloud service -->
+  <rect x="970" y="182" width="250" height="176" rx="10" fill="#ffffff" stroke="#b5482e" stroke-width="1.8"/>
+  <text x="986" y="206" font-size="15" font-weight="700" fill="#8a2d17">Cloud service :8001</text>
+  <text x="986" y="230" font-size="13" font-weight="700" fill="#1f2430">PatchCore serve-v1</text>
+  <text x="986" y="250" font-size="12" fill="#3b4252">separate process</text>
+  <text x="986" y="268" font-size="12" fill="#3b4252">30 categories resident</text>
+  <text x="986" y="286" font-size="12" fill="#3b4252">escalated images only</text>
+  <text x="986" y="304" font-size="12" fill="#3b4252">score + heatmap</text>
+  <text x="986" y="322" font-size="12" fill="#3b4252">(stand-in for a remote</text>
+  <text x="986" y="340" font-size="12" fill="#3b4252"> cloud; same machine)</text>
+  <line x1="922" y1="330" x2="968" y2="300" stroke="#3b4252" stroke-width="1.8" marker-end="url(#a)" marker-start="url(#a)"/>
+  <text x="926" y="292" font-size="11" fill="#3b4252">HTTP</text>
+
+  <!-- llm server -->
+  <rect x="970" y="420" width="250" height="128" rx="10" fill="#ffffff" stroke="#8a6d00" stroke-width="1.6" stroke-dasharray="7 5"/>
+  <text x="986" y="444" font-size="15" font-weight="700" fill="#6b5400">Local LLM :8002 (optional)</text>
+  <text x="986" y="466" font-size="12.5" fill="#3b4252">Qwen3-4B-Instruct-2507</text>
+  <text x="986" y="484" font-size="12" fill="#3b4252">Transformers, own process</text>
+  <text x="986" y="502" font-size="12" fill="#3b4252">OpenAI-compatible API</text>
+  <text x="986" y="520" font-size="12" fill="#3b4252">answers only via query functions</text>
+  <line x1="922" y1="521" x2="968" y2="490" stroke="#8a6d00" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ad)" marker-start="url(#ad)"/>
+
+  <!-- data -->
+  <rect x="440" y="580" width="500" height="120" rx="10" fill="#ffffff" stroke="#8892a6"/>
+  <text x="458" y="606" font-size="14" font-weight="700" fill="#1f2430">Data and models (read-only)</text>
+  <text x="458" y="628" font-size="12" fill="#3b4252">PIAD dataset · demo folders (copies of PIAD test images, with manifests)</text>
+  <text x="458" y="648" font-size="12" fill="#3b4252">model registry: SHA-256 per checkpoint, verified at start-up</text>
+  <text x="458" y="668" font-size="12" fill="#3b4252">routing thresholds from validation scores only (DEMO policy)</text>
+  <text x="458" y="688" font-size="12" fill="#3b4252">no retraining, no illumination correction in this system</text>
+  <rect x="970" y="580" width="250" height="120" rx="10" fill="#ffffff" stroke="#8892a6"/>
+  <text x="986" y="606" font-size="14" font-weight="700" fill="#1f2430">Operator tooling</text>
+  <text x="986" y="628" font-size="12" fill="#3b4252">scripts/demo.sh check / up /</text>
+  <text x="986" y="646" font-size="12" fill="#3b4252">down / present / cloud-stop</text>
+  <text x="986" y="664" font-size="12" fill="#3b4252">start-up recovery of</text>
+  <text x="986" y="682" font-size="12" fill="#3b4252">undecided inspections</text>
+
+  <!-- browser <-> backend -->
+  <line x1="420" y1="225" x2="456" y2="225" stroke="#3b4252" stroke-width="2"/>
+  <text x="40" y="400" font-size="13" font-weight="700" fill="#1f2430">Outcomes</text>
+  <rect x="40" y="414" width="14" height="14" fill="#008300"/><text x="62" y="426" font-size="12.5" fill="#1f2430">ACCEPT — model verdict, part passes</text>
+  <rect x="40" y="440" width="14" height="14" fill="#d03b3b"/><text x="62" y="452" font-size="12.5" fill="#1f2430">REJECT — model-detected defect</text>
+  <rect x="40" y="466" width="14" height="14" fill="#eda100"/><text x="62" y="478" font-size="12.5" fill="#1f2430">REVIEW — held for a human (not a defect)</text>
+  <rect x="40" y="492" width="14" height="14" fill="#6250d6"/><text x="62" y="504" font-size="12.5" fill="#1f2430">SYSTEM FAILURE — no valid score</text>
+  <text x="40" y="540" font-size="12" fill="#4c566a">Only REJECT counts as a detected defect.</text>
+  <text x="40" y="558" font-size="12" fill="#4c566a">No accuracy is claimed: the demo has</text>
+  <text x="40" y="576" font-size="12" fill="#4c566a">no ground-truth labels at runtime.</text>
+</svg>

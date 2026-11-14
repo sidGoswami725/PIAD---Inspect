@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "piad-edge-cloud"
+version = "0.1.0"
+description = "Edge-cloud industrial anomaly detection research on the PIAD dataset"
+requires-python = ">=3.10"
+# Exact pins live in requirements.lock.txt; top-level requirements in requirements.in.
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"piad_ec.app" = ["static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

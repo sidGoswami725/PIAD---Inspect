@@ -1,0 +1,36 @@
+{
+ "_extract": {
+  "note": "Release extract: ONLY the validation-derived decision thresholds (tau) read by src/piad_ec/app/routing.py. Values are copied unchanged from the original evaluation record of the development workspace; all other fields were left out.",
+  "source_run": "20261110T172632Z_04_evaluate",
+  "source_file": "runs/04_evaluate/20261110T172632Z_04_evaluate/results.json",
+  "source_sha256": "4410e64b9c9512911cd49e74d832f9507550568816b11c50c232795304171487",
+  "protocol": "corrected",
+  "model": "efficientad"
+ },
+ "categories": {
+  "Real/IL/11Filter": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 0.298000305891037
+     },
+     "frr_0.05": {
+      "tau": 0.2566211223602295
+     }
+    }
+   }
+  },
+  "Sim/CL/Parts": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 0.25625866651535034
+     },
+     "frr_0.05": {
+      "tau": 0.2241654247045517
+     }
+    }
+   }
+  }
+ }
+}

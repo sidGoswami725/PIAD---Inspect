@@ -1,0 +1,15 @@
+description: >
+  Cloud inference service (PatchCore serve-v1), Phase 6.2. Runs on the GPU workstation as its own process; the
+  backend reaches it through cloud.url (default http://127.0.0.1:8001). All configured categories are loaded once at
+  start-up and stay resident in GPU memory.
+role: cloud
+server: {host: 127.0.0.1, port: 8001, max_upload_mb: 20}
+device: cuda
+models:                      # registered serving entries (unchanged: stored 10 % bank, anomalib search, batch 1)
+  - patchcore-256-v1/real/corrected/serve-v1
+  - patchcore-256-v1/sim/corrected/serve-v1
+categories: all              # every category of the entries above (30), or a list of category keys
+share_backbone: true         # one shared WideResNet feature extractor (identical pinned weights; outputs identical)
+self_check: true             # score one stored validation image per category against the stored batch-1 evidence
+timeout_ms: null
+logging: {level: INFO, json: true, file: data/app/inference_service/cloud.jsonl}

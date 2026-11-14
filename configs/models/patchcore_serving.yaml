@@ -1,0 +1,11 @@
+# PatchCore cloud SERVING configuration (Phase 5 follow-up; user decision 2026-11-11, D62).
+# Derived from the immutable seed-0 baselines without refitting or rewriting them (D58, D59).
+serving_id_suffix: serve-v1          # registry ids: patchcore-256-v1/<domain>/corrected/serve-v1
+serving:
+  coreset: stored     # full stored 10 % memory bank of the base (no prefix)
+  search: anomalib    # anomalib float32 nearest-neighbour search. 'stable' (float64 re-ranking) stays available in
+                      # piad_ec.predict.patchcore_serving; revisit if deployment tests show decision instability.
+  batch_size: 1
+bases: [patchcore-256-v1/real/corrected, patchcore-256-v1/sim/corrected]
+evidence_config: configs/analysis/phase5_initial.yaml   # variant runs (coreset 0.10, anomalib) and the report run
+evidence_report_run: 20261110T180514Z_19_phase5_reports

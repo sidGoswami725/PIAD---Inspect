@@ -1,0 +1,135 @@
+// Inspection components shared by the Live and Inspection-detail pages. Input: GET /api/v1/inspections/{id}.
+import { API } from "./api.js";
+import { badge, el, fmtMs, fmtScore, fmtTime, shortId, sourceLabel } from "./ui.js";
+
+export function predictions(detail) {
+  const p = { edge: null, cloud: null, late: [] };
+  for (const x of detail.predictions || []) {
+    if (x.late) p.late.push(x);
+    else if (x.role === "edge" && !p.edge) p.edge = x;
+    else if (x.role === "cloud" && !p.cloud) p.cloud = x;
+  }
+  return p;
+}
+
+export function header(detail, { linkToDetail = true } = {}) {
+  const d = detail.decision || {};
+  const id = linkToDetail ? el("a", { class: "id", href: `#/inspection/${detail.item_id}`, text: detail.item_id, id: "cur-id" })
+    : el("span", { class: "id", text: detail.item_id, id: "det-id" });
+  return el("div", { class: "current-h" },
+    el("span", { id: linkToDetail ? "cur-outcome" : "det-outcome" }, badge(d.outcome, true)),
+    el("div", null, id,
+      el("div", { class: "src" }, `${sourceLabel(detail)} · ${detail.filename || "—"} · ${detail.category_key} · ${fmtTime(detail.created_utc)} UTC`)),
+    el("div", { class: "src" }, "decided by ", el("b", { text: decidedBy(d) }),
+      " · actuator ", el("b", { text: detail.actuation ? detail.actuation.command : "—" }),
+      detail.actuation && detail.actuation.simulated ? " (simulated)" : ""));
+}
+
+export function decidedBy(d) {
+  if (!d || !d.source) return "—";
+  return { edge: "edge model", cloud: "cloud model (PatchCore)", edge_fallback: "edge fallback rule", system_failure: "system failure rule" }[d.source] || d.source;
+}
+
+function figure(caption, url, note, id) {
+  const box = el("div", { class: "imgbox" });
+  if (url) box.appendChild(el("img", { src: url, alt: caption, loading: "lazy", id }));
+  else box.appendChild(el("div", { class: "ph", text: note }));
+  return el("figure", { class: "figure" }, box, el("figcaption", null, el("span", { text: caption }), note && url ? el("span", { class: "muted", text: note }) : null));
+}
+
+export function images(detail, ids = {}) {
+  const p = predictions(detail);
+  const hm = (x) => (x && x.heatmap ? x.heatmap.overlay_url : null);
+  return el("div", { class: "images" },
+    figure("Original image", `${API}/inspections/${detail.item_id}/image`, null, ids.original),
+    figure("Edge heatmap (EfficientAD-S)", hm(p.edge), p.edge ? (p.edge.heatmap ? "overlay" : "no heatmap stored") : "no edge prediction", ids.edge),
+    figure("Cloud heatmap (PatchCore)", hm(p.cloud), p.cloud ? (p.cloud.heatmap ? "overlay" : "no heatmap stored")
+      : (detail.decision && ["uncertain", "no_edge_score"].includes(detail.decision.route_state)
+        ? "escalated, but no valid cloud result in time" : "not escalated: decided at the edge"), ids.cloud));
+}
+
+// Score against its thresholds. The track is piecewise: each zone has a fixed width and the marker is placed
+// linearly inside its zone (scores can differ by orders of magnitude); exact values are printed.
+function gauge(label, score, zones, id) {
+  const total = zones.reduce((a, z) => a + z.w, 0);
+  let pos = null, acc = 0;
+  if (score !== null && score !== undefined) {
+    for (const z of zones) {
+      if (score <= z.to || z.to === Infinity) {
+        const span = (z.to === Infinity ? z.from * 2 || 1 : z.to) - z.from;
+        pos = acc + z.w * Math.max(0, Math.min(1, (score - z.from) / span));
+        break;
+      }
+      acc += z.w;
+    }
+  }
+  const track = el("div", { class: "gtrack" }, ...zones.map((z) => {
+    const s = el("span", { class: `z ${z.cls}`, title: z.title }); s.style.width = `${(100 * z.w) / total}%`; return s;
+  }));
+  if (pos !== null) { const m = el("span", { class: "gmark", title: `score ${fmtScore(score)}` }); m.style.left = `${(100 * pos) / total}%`; track.appendChild(m); }
+  const ticks = el("div", { class: "gticks" });
+  let a = 0;
+  for (const z of zones.slice(0, -1)) { a += z.w; const t = el("span", { text: fmtScore(z.to) }); t.style.left = `${(100 * a) / total}%`; ticks.appendChild(t); }
+  return el("div", { class: "gauge", id }, el("div", { class: "gl" }, el("span", { text: label }), el("b", { text: fmtScore(score) })), track, ticks);
+}
+
+export function gauges(detail) {
+  const d = detail.decision;
+  if (!d || !d.thresholds) return el("div", { class: "note", text: "No decision recorded yet." });
+  const t = d.thresholds;
+  const edge = gauge("Edge anomaly score", d.edge_score, [
+    { cls: "normal", from: 0, to: t.normal_at_or_below, w: 4, title: `confident normal ≤ ${fmtScore(t.normal_at_or_below)}` },
+    { cls: "uncertain", from: t.normal_at_or_below, to: t.anomaly_above, w: 2, title: "uncertain → cloud" },
+    { cls: "anomaly", from: t.anomaly_above, to: Infinity, w: 4, title: `confident anomaly > ${fmtScore(t.anomaly_above)}` }], "g-edge");
+  const escalated = ["uncertain", "no_edge_score"].includes(d.route_state);
+  const cloud = escalated
+    ? gauge("Cloud anomaly score", d.cloud_score, [
+      { cls: "normal", from: 0, to: t.cloud_tau, w: 6, title: `accept ≤ ${fmtScore(t.cloud_tau)}` },
+      { cls: "anomaly", from: t.cloud_tau, to: Infinity, w: 4, title: `reject > ${fmtScore(t.cloud_tau)}` }], "g-cloud")
+    : el("div", { class: "gauge", id: "g-cloud" }, el("div", { class: "gl" }, el("span", { text: "Cloud anomaly score" }), el("b", { text: "—" })),
+      el("div", { class: "gnote", text: `Not escalated (edge ${d.route_state.replace("_", " ")}). Cloud threshold ${fmtScore(t.cloud_tau)}.` }));
+  return el("div", null,
+    el("div", { class: "gauges" }, edge, cloud),
+    el("div", { class: "gnote" }, `Zones: green = confident normal (≤ ${fmtScore(t.normal_at_or_below)}), amber = uncertain → cloud, red = confident anomaly (> ${fmtScore(t.anomaly_above)}); ` +
+      `policy ${d.policy_id} (${d.policy_status}). Piecewise scale; exact values printed.`));
+}
+
+export function timings(detail) {
+  const p = predictions(detail), d = detail.decision || {};
+  const rows = [
+    ["Edge model (decode → postprocess)", p.edge ? p.edge.timing_ms.total : null],
+    ["Cloud model", p.cloud ? p.cloud.timing_ms.total : null],
+    ["Cloud service handler", p.cloud && p.cloud.transport_ms ? p.cloud.transport_ms.service_handler : null],
+    ["Cloud HTTP round trip", p.cloud && p.cloud.transport_ms ? p.cloud.transport_ms.round_trip : null],
+    ["Acquisition queue wait", detail.queue_ms],
+    ["Decision (pipeline start → final)", d.latency_ms],
+    ["Capture → decision", d.deadline_ms !== null && d.deadline_ms !== undefined && d.time_left_ms !== null && d.time_left_ms !== undefined ? d.deadline_ms - d.time_left_ms : null],
+  ];
+  return el("table", { class: "timings", id: "timings" }, el("tbody", null,
+    ...rows.map(([k, v]) => el("tr", null, el("td", { text: k }), el("td", { text: fmtMs(v) })))));
+}
+
+export function timeline(detail) {
+  const steps = detail.timeline || [];
+  if (!steps.length) return el("div", { class: "note", text: "No timeline." });
+  const t0 = new Date(steps[0].utc).getTime();
+  const sev = (s) => {
+    const t = `${s.step} ${typeof s.detail === "object" && s.detail ? JSON.stringify(s.detail) : s.detail || ""}`;
+    if (/\b(failed|failure|error)\b|_failure|_error/i.test(t)) return "bad";
+    return /\b(unavailable|timeout|late|REVIEW|backlog)\b|_unavailable|_timeout|late_|held_for_review|backlog_full/.test(t) ? "warn" : "";
+  };
+  return el("ol", { class: "timeline", id: "timeline" }, ...steps.map((s) => el("li", null,
+    el("span", { class: "t", text: `+${Math.max(0, new Date(s.utc).getTime() - t0)} ms` }),
+    el("span", { class: `dot ${sev(s)}` }),
+    el("span", { class: "s" }, s.step.replaceAll("_", " "),
+      s.detail ? el("small", { text: typeof s.detail === "object" ? JSON.stringify(s.detail) : String(s.detail) }) : null))));
+}
+
+export function thumbCard(row, isNew) {
+  const a = el("a", { class: "thumb" + (isNew ? " new" : ""), href: `#/inspection/${row.item_id}`, title: `${row.item_id}\n${row.filename || ""}`,
+    dataset: { item: row.item_id } },
+  el("img", { src: `${API}/inspections/${row.item_id}/thumbnail`, alt: "", loading: "lazy" }),
+  el("div", { class: "tb" }, badge(row.outcome), el("span", { class: "mono", text: shortId(row.item_id) }),
+    el("span", { text: row.route_state === "uncertain" ? `edge→cloud ${row.source === "cloud" ? "" : "(no verdict)"}` : "edge only" })));
+  return a;
+}

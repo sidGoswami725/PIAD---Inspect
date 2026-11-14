@@ -1,0 +1,35 @@
+# Pinned pretrained backbones (Phase 3A). NOTHING here is downloaded automatically:
+#  * the adapters build backbones with pre_trained=False and load ONLY a local file whose SHA-256 matches;
+#  * downloading requires explicit approval and is done by scripts/06_fetch_weights.py (not run in Phase 3A).
+# Evidence (2026-11-08): Hugging Face model API metadata (revision, file size, LFS SHA-256, licence tag);
+# timm 1.0.31 pretrained_cfg (origin https://github.com/pytorch/vision, ImageNet mean/std).
+# Why the *.tv_in1k tags: anomalib's default backbone names resolve in timm 1.0.31 to resnet18.a1_in1k and
+# wide_resnet50_2.racm_in1k (timm-trained weights), NOT the torchvision ImageNet weights used in the PaDiM
+# and PatchCore papers. See docs/DECISIONS.md D23.
+weights:
+  resnet18.tv_in1k:
+    hf_repo: timm/resnet18.tv_in1k
+    revision: bbd144b3e5565108aad885f145491d11bc6ce807
+    filename: model.safetensors
+    sha256: 694f673df6520a3158624e8a89af086f59923ee4cd7436fe5bc3bc71d295ad81
+    bytes: 46807446
+    license: bsd-3-clause
+    description: torchvision ResNet-18 ImageNet-1k weights (IMAGENET1K_V1) in timm format
+    local_path: models/pretrained/resnet18.tv_in1k/model.safetensors
+  wide_resnet50_2.tv_in1k:
+    hf_repo: timm/wide_resnet50_2.tv_in1k
+    revision: 343c5fa59ca8a131e0cdf42144a641b36a0387c2
+    filename: model.safetensors
+    sha256: df6fb6c4824769769de18e14088475fd6ee94236849aa4e5d8022ba9d9a9a16c
+    bytes: 275835296
+    license: bsd-3-clause
+    description: torchvision Wide-ResNet-50-2 ImageNet-1k weights (IMAGENET1K_V1) in timm format
+    local_path: models/pretrained/wide_resnet50_2.tv_in1k/model.safetensors
+  efficientad_teacher_s:
+    source_asset: efficientad_teacher_weights   # configs/models/external_assets.yaml (verified archive, D55)
+    filename: pretrained_teacher_small.pth
+    sha256: a16ded54719674435576aee641152616a640dfc6dc2b83115dab6e226610ae7d
+    bytes: 10779695
+    license: Apache-2.0 (anomalib release; see external_assets.yaml)
+    description: EfficientAD-S teacher (small PDN, 384 output channels), anomalib release efficientad_pretrained_weights
+    local_path: models/pretrained/efficientad_teacher/efficientad_pretrained_weights/pretrained_teacher_small.pth

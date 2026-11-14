@@ -1,0 +1,21 @@
+# PIAD dataset configuration. The dataset is READ-ONLY and lives outside the repository.
+dataset:
+  name: PIAD
+  # Relative paths are resolved against the project folder. Put (or symlink) the dataset at data/PIAD_dataset, or
+  # set PIAD_DATASET_ROOT=/full/path/to/PIAD_dataset in the environment (it takes precedence over this line).
+  root: data/PIAD_dataset
+  # No version identifier is shipped with the dataset. The local copy is identified by the
+  # SHA-256 manifest of the development workspace (not included in this release).
+  version_note: "Local copy (user-provided). Identified by checksum manifest, not by a release tag."
+  train_dir: {Real: images, Sim: train}
+  # Label convention taken from the dataset's own folder names (not inferred):
+  # a test sub-folder whose name starts with "good" holds normal images (label 0);
+  # every other test sub-folder holds anomalous images (label 1).
+  good_prefix: "good"
+  image_extensions: [".jpg", ".jpeg", ".png"]
+
+audit:
+  workers: 16
+  thumb_size: 96            # thumbnails used for near-duplicate analysis (RGB, bilinear, antialiased)
+  mask_threshold: 127       # masks are anti-aliased; foreground = value > 127
+  near_identical_mad: 0.5   # test<->test pairs below this mean-abs-diff (0-255 scale @96px) are listed

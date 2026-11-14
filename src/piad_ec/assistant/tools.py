@@ -1,0 +1,481 @@
+"""Restricted, read-only query functions of the assistant.
+
+These functions are the ONLY way the assistant (offline rules or a language model) reads data. Each one validates its
+parameters (time ranges, categories, outcomes, source types, inspection / session ids, limits), calls the existing
+services (Phase 6.5 analytics, inspection views, system status) and returns:
+
+  {"tool", "params", "range", "data", "facts": [{"title", "columns", "rows"}], "links", "notes"}
+
+Every string that leaves a function passes ``sanitize``: URLs and absolute filesystem paths are removed (stored event
+text, error messages and file names are data and could contain them). No function writes anything, decides anything,
+or accepts SQL. Times are UTC; ranges are [since, until) on the inspection creation time, as in the analytics.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from typing import Callable
+
+from piad_ec.app.analytics import DEFINITIONS, MIN_SAMPLES, compute
+from piad_ec.service.db import normalize_utc
+
+OUTCOMES = ("ACCEPT", "REVIEW", "REJECT", "SYSTEM_FAILURE")
+SOURCE_TYPES = ("api_upload", "folder", "device_camera", "browser_camera")
+PRESETS = ("today", "yesterday", "last_hour", "last_24_hours", "last_7_days", "last_30_days", "all_time")
+MAX_ROWS = 20
+_UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+_URL = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.I)
+_ABS_PATH = re.compile(r"(?<![\w.:/#])/(?!api/v1/|app/)(?:[^\s/\"']+/)+[^\s/\"']*")
+_APP_LINK = re.compile(r"^/(?:app/|api/v1/)\S*$")
+_WIN_PATH = re.compile(r"\b[A-Za-z]:\\[^\s\"']+")
+
+GLOSSARY = {
+    "ACCEPT": "Final outcome: the item passes. Decided by the edge model (confident normal) or by the cloud model "
+              "(PatchCore) for an escalated item. Actuator command PASS (simulated).",
+    "REJECT": "Final outcome: a model detected a defect - edge model confident anomaly, or cloud score above the cloud "
+              "threshold. The only outcome counted as a detected defect. Actuator command REJECT (simulated).",
+    "REVIEW": "Final outcome: an uncertain item without a valid cloud verdict (cloud timeout, unavailable, invalid "
+              "output, backlog full or no time left) is held for a human. Not a model verdict and never a defect. "
+              "Actuator command HOLD_FOR_REVIEW.",
+    "SYSTEM_FAILURE": "Final outcome: no valid score from any model (operational fault). Not a model verdict and never a "
+                      "defect. Actuator command SAFE_HOLD.",
+    "confident_normal": "Routing state: edge score at or below the confident-normal threshold -> ACCEPT at the edge.",
+    "confident_anomaly": "Routing state: edge score above the confident-anomaly threshold -> REJECT at the edge.",
+    "uncertain": "Routing state: edge score between the two edge thresholds -> escalated to the cloud model (PatchCore).",
+    "no_edge_score": "Routing state: the edge model gave no valid score -> sent to the cloud model.",
+    "escalation": "An item whose edge score is uncertain (or missing) is sent to the cloud PatchCore service, which "
+                  "decides against its own threshold within the remaining deadline.",
+    "edge_model": "EfficientAD-S pilot (registry id efficientad-s-pilot-70k/corrected): EXPERIMENTAL, not "
+                  "production-validated; known illumination sensitivity, not corrected.",
+    "cloud_model": "PatchCore serve-v1 (registered serving entry), run as a separate inference service.",
+    "demo_policy": "The routing thresholds are a DEMO configuration derived from validation scores only; not a "
+                   "calibrated production policy.",
+    "late_cloud_result": "A cloud answer that arrived after the decision was final: stored as late, never applied.",
+    "deadline": "Time from capture until the decision must be final; the cloud wait is limited by what is left.",
+    "simulated_actuator": "Actuator commands are recorded by a software simulation; no physical actuator is driven.",
+}
+GLOSSARY.update({f"metric:{k}": v for k, v in DEFINITIONS.items()})
+
+
+class ToolError(ValueError):
+    """A query could not be run (invalid or unknown parameter). ``message`` is safe to show."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code, self.message = code, message
+
+
+def sanitize(v):
+    """Remove URLs and absolute paths from every string (recursively). API links (/api/v1/..., /app/...) are kept."""
+    if isinstance(v, str):
+        if _APP_LINK.match(v):                       # the application's own relative links
+            return v
+        v = _URL.sub("[internal address removed]", v)
+        v = _WIN_PATH.sub("[path removed]", v)
+        return _ABS_PATH.sub("[path removed]", v)
+    if isinstance(v, dict):
+        return {k: sanitize(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [sanitize(x) for x in v]
+    return v
+
+
+@dataclass
+class Tool:
+    name: str
+    description: str
+    schema: dict
+    fn: Callable
+
+
+def _fmt_pct(r: dict) -> str:
+    return "no data" if r["no_data"] else f"{100 * r['value']:.1f} % ({r['numerator']} / {r['denominator']})"
+
+
+class Tools:
+    def __init__(self, ctx, clock: Callable[[], datetime] | None = None):
+        self.ctx = ctx
+        self.clock = clock or (lambda: datetime.now(timezone.utc))
+        self.registry: dict[str, Tool] = {}
+        rng = {"since": {"type": "string", "description": "ISO 8601 start (inclusive); UTC if no offset"},
+               "until": {"type": "string", "description": "ISO 8601 end (exclusive); UTC if no offset"},
+               "preset": {"type": "string", "enum": list(PRESETS), "description": "named UTC range instead of since/until"}}
+        filt = {"category": {"type": "string", "description": "category key, e.g. Sim/CL/Parts"},
+                "source_type": {"type": "string", "enum": list(SOURCE_TYPES)}}
+        self._add("current_time", "Current server time (UTC) and the UTC ranges of today and yesterday.", {}, self.current_time)
+        self._add("quality_summary", "Counts of inspections and outcomes (ACCEPT, REJECT, REVIEW, SYSTEM_FAILURE), defect rate, "
+                  "acceptance rate, REVIEW / SYSTEM_FAILURE shares and cloud escalation for a time range and filters.",
+                  {**rng, **filt, "session_id": {"type": "string"}}, self.quality_summary)
+        self._add("category_ranking", "Outcomes and rates per category for a time range, sorted by defect rate, reject count or "
+                  "review count.", {**rng, "sort_by": {"type": "string", "enum": ["defect_rate", "reject_count", "review_count"]}},
+                  self.category_ranking)
+        self._add("outcome_trend", "Inspections per hour or day by outcome (UTC buckets).",
+                  {**rng, **filt, "bucket": {"type": "string", "enum": ["hour", "day"]}}, self.outcome_trend)
+        self._add("latency_summary", "Measured latency (edge, cloud, HTTP, decision, queue) with sample counts; percentiles are "
+                  "withheld below the minimum sample counts.", {**rng, **filt}, self.latency_summary)
+        self._add("reliability_summary", "Cloud timeouts / unavailability / backlog, system failures, deadline misses, late cloud "
+                  "results, error events, camera frame drops and queue backpressure for a time range.", {**rng, **filt},
+                  self.reliability_summary)
+        self._add("cloud_unavailability", "What happened to escalated inspections when the cloud service gave no valid verdict "
+                  "(timeout, unavailable, invalid, backlog full, no time), with examples, and the cloud service status now.",
+                  rng, self.cloud_unavailability)
+        self._add("list_inspections", f"Recent inspections (newest first, at most {MAX_ROWS}) filtered by outcome, category, "
+                  "source, escalation, session and time range.",
+                  {**rng, **filt, "outcome": {"type": "string", "enum": list(OUTCOMES)}, "escalated": {"type": "boolean"},
+                   "session_id": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": MAX_ROWS}},
+                  self.list_inspections)
+        self._add("inspection_detail", "One inspection: stored decision, routing explanation, scores and thresholds, model "
+                  "versions, timeline, events and actuator command.", {"inspection_id": {"type": "string",
+                  "description": "full id or a unique prefix of at least 8 hex characters"}}, self.inspection_detail,
+                  required=["inspection_id"])
+        self._add("list_sessions", "Acquisition sessions overlapping a time range (newest first).",
+                  {**rng, "limit": {"type": "integer", "minimum": 1, "maximum": MAX_ROWS}}, self.list_sessions)
+        self._add("session_summary", "Summary of one acquisition session (or the latest one): configuration, counters, outcomes, "
+                  "rates, latency and reliability from its stored records.",
+                  {"session_id": {"type": "string", "description": "id, unique prefix, or 'latest'"}}, self.session_summary)
+        self._add("system_status", "Current system status: readiness, edge and cloud model availability, routing policies, "
+                  "active acquisition session.", {}, self.system_status)
+        self._add("explain_terms", "Definitions of outcomes, routing states, metrics and system terms used by this application.",
+                  {"terms": {"type": "array", "items": {"type": "string"}}}, self.explain_terms)
+
+    def _add(self, name, description, props, fn, required=None):
+        self.registry[name] = Tool(name, description, {"type": "object", "properties": props,
+                                                       "required": required or [], "additionalProperties": False}, fn)
+
+    def specs(self) -> list[dict]:
+        """Tool definitions for a language-model provider."""
+        return [{"name": t.name, "description": t.description, "input_schema": t.schema} for t in self.registry.values()]
+
+    def call(self, name: str, params: dict | None) -> dict:
+        t = self.registry.get(name)
+        if t is None:
+            raise ToolError("unknown_tool", f"there is no query function named {name!r}")
+        params = dict(params or {})
+        unknown = set(params) - set(t.schema["properties"])
+        if unknown:
+            raise ToolError("unknown_parameter", f"{name}: unknown parameter(s) {sorted(unknown)}")
+        out = t.fn(**params)
+        out.setdefault("links", [])
+        out.setdefault("notes", [])
+        return sanitize({"tool": name, "params": params, **out})
+
+    # ------------------------------------------------------------------ validation
+    def known_categories(self) -> list[str]:
+        cats = set(self.ctx.policies) | {r["k"] for r in self.ctx.db._rows("SELECT DISTINCT category_key AS k FROM items")}
+        return sorted(cats)
+
+    def category(self, value: str | None) -> str | None:
+        if value in (None, ""):
+            return None
+        v = str(value).strip()
+        known = self.known_categories()
+        for c in known:
+            if v.lower() == c.lower():
+                return c
+        short = [c for c in known if c.split("/")[-1].lower().lstrip("0123456789") == v.lower().lstrip("0123456789")]
+        if len(short) == 1:
+            return short[0]
+        raise ToolError("unknown_category", f"unknown category {v[:60]!r}; known: {', '.join(known) or 'none'}")
+
+    @staticmethod
+    def _choice(value, allowed, what):
+        if value in (None, ""):
+            return None
+        v = str(value).strip()
+        if v.upper() in allowed:
+            return v.upper()
+        if v in allowed:
+            return v
+        raise ToolError(f"invalid_{what}", f"{what} must be one of {', '.join(allowed)}")
+
+    def range(self, since=None, until=None, preset=None) -> dict:
+        now = self.clock().astimezone(timezone.utc)
+        day0 = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        if preset not in (None, ""):
+            if preset not in PRESETS:
+                raise ToolError("invalid_range", f"preset must be one of {', '.join(PRESETS)}")
+            s, u, label = {
+                "today": (day0, None, "today (UTC)"), "yesterday": (day0 - timedelta(days=1), day0, "yesterday (UTC)"),
+                "last_hour": (now - timedelta(hours=1), None, "the last hour"),
+                "last_24_hours": (now - timedelta(hours=24), None, "the last 24 hours"),
+                "last_7_days": (now - timedelta(days=7), None, "the last 7 days"),
+                "last_30_days": (now - timedelta(days=30), None, "the last 30 days"),
+                "all_time": (None, None, "all recorded time")}[preset]
+            since, until = (s.isoformat() if s else None), (u.isoformat() if u else None)
+        else:
+            label = None
+        try:
+            s, u = normalize_utc(since), normalize_utc(until)
+        except ValueError as e:
+            raise ToolError("invalid_time", str(e)) from e
+        if s and u and u <= s:
+            raise ToolError("invalid_range", "the end of the range must be later than its start")
+        if label is None:
+            label = "all recorded time" if not (s or u) else f"[{s or 'beginning'}, {u or 'now'}) UTC"
+        return {"since": s, "until": u, "label": label, "timezone": "UTC", "interval": "[since, until)",
+                "basis": "inspection creation time"}
+
+    def _uuid_or_prefix(self, value: str, what: str, lookup) -> str:
+        v = str(value or "").strip().lower()
+        if _UUID.match(v):
+            if not lookup(v):
+                raise ToolError(f"{what}_not_found", f"no {what} with id {v}")
+            return v
+        if re.fullmatch(r"[0-9a-f]{8,35}", v):
+            col, table = ("item_id", "items") if what == "inspection" else ("session_id", "sessions")
+            ids = [r["i"] for r in self.ctx.db._rows(f"SELECT {col} AS i FROM {table} WHERE {col} LIKE ? LIMIT 3", (v + "%",))]
+            if len(ids) == 1:
+                return ids[0]
+            raise ToolError(f"{what}_not_found" if not ids else f"ambiguous_{what}",
+                            f"no {what} id starts with {v}" if not ids else f"several {what}s start with {v}; give more characters")
+        raise ToolError(f"invalid_{what}_id", f"{what} ids are UUIDs (or a unique prefix of at least 8 hex characters)")
+
+    # ------------------------------------------------------------------ functions
+    def current_time(self) -> dict:
+        now = self.clock().astimezone(timezone.utc)
+        day0 = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        return {"range": None, "data": {"now_utc": now.isoformat(), "today": {"since": day0.isoformat(), "until": None},
+                                         "yesterday": {"since": (day0 - timedelta(days=1)).isoformat(), "until": day0.isoformat()},
+                                         "timezone": "UTC"}, "facts": []}
+
+    def _analytics(self, r, **f):
+        return compute(self.ctx, since=r["since"], until=r["until"], **{k: v for k, v in f.items() if v is not None})
+
+    def quality_summary(self, since=None, until=None, preset=None, category=None, source_type=None, session_id=None) -> dict:
+        r = self.range(since, until, preset)
+        cat = self.category(category)
+        src = self._choice(source_type, SOURCE_TYPES, "source_type")
+        sid = self._uuid_or_prefix(session_id, "session", self.ctx.db.session) if session_id else None
+        a = self._analytics(r, category_key=cat, source_type=src, session_id=sid)
+        q = a["quality"]
+        rows = [["inspections", q["inspections"], ""], ["with a final decision", q["decided"], ""],
+                *[[o, q["outcomes"][o], ""] for o in OUTCOMES],
+                ["defect rate (REJECT / (ACCEPT + REJECT))", _fmt_pct(q["defect_rate"]), "model verdicts"],
+                ["acceptance rate among decided inspections", _fmt_pct(q["acceptance_rate"]), "model verdicts"],
+                ["REVIEW share", _fmt_pct(q["review_share"]), "total inspections"],
+                ["SYSTEM_FAILURE share", _fmt_pct(q["system_failure_share"]), "total inspections"],
+                ["escalated to the cloud (PatchCore)", q["escalated"], ""],
+                ["escalation rate", _fmt_pct(q["escalation_rate"]), "decided inspections"],
+                ["escalated items decided by PatchCore", q["escalated_decided_by_cloud"], ""],
+                ["edge-only decisions", q["edge_only"], ""]]
+        return {"range": r, "data": {"quality": q, "filters": {"category": cat, "source_type": src, "session_id": sid}},
+                "facts": [{"title": f"Outcomes and rates · {r['label']}", "columns": ["metric", "value", "denominator"], "rows": rows}],
+                "notes": ["REVIEW and SYSTEM_FAILURE are not model verdicts and are never counted as defects."]}
+
+    def category_ranking(self, since=None, until=None, preset=None, sort_by="defect_rate") -> dict:
+        r = self.range(since, until, preset)
+        if sort_by not in ("defect_rate", "reject_count", "review_count"):
+            raise ToolError("invalid_sort", "sort_by must be defect_rate, reject_count or review_count")
+        a = self._analytics(r)
+        key = {"defect_rate": lambda c: (c["defect_rate"]["value"] if not c["defect_rate"]["no_data"] else -1, c["outcomes"]["REJECT"]),
+               "reject_count": lambda c: (c["outcomes"]["REJECT"],),
+               "review_count": lambda c: (c["outcomes"]["REVIEW"],)}[sort_by]
+        cats = sorted(a["by_category"], key=key, reverse=True)
+        rows = [[c["category_key"], c["inspections"], c["outcomes"]["ACCEPT"], c["outcomes"]["REJECT"], c["outcomes"]["REVIEW"],
+                 c["outcomes"]["SYSTEM_FAILURE"], _fmt_pct(c["defect_rate"]),
+                 "low sample" if c["model_verdicts"] < MIN_SAMPLES["median"] else ""] for c in cats]
+        return {"range": r, "data": {"categories": cats, "sort_by": sort_by},
+                "facts": [{"title": f"Categories by {sort_by.replace('_', ' ')} · {r['label']}",
+                           "columns": ["category", "inspections", "ACCEPT", "REJECT", "REVIEW", "SYSTEM_FAILURE", "defect rate", "note"],
+                           "rows": rows}],
+                "notes": [f"Defect rate = REJECT / (ACCEPT + REJECT); 'low sample' = fewer than {MIN_SAMPLES['median']} model verdicts."]}
+
+    def outcome_trend(self, since=None, until=None, preset=None, category=None, source_type=None, bucket=None) -> dict:
+        r = self.range(since, until, preset)
+        if bucket not in (None, "hour", "day"):
+            raise ToolError("invalid_bucket", "bucket must be hour or day")
+        a = compute(self.ctx, since=r["since"], until=r["until"], category_key=self.category(category),
+                    source_type=self._choice(source_type, SOURCE_TYPES, "source_type"), bucket=bucket)
+        series = [b for b in a["trend"]["series"] if b["total"]]
+        return {"range": r, "data": {"bucket": a["trend"]["bucket"], "series": series},
+                "facts": [{"title": f"Inspections per {a['trend']['bucket']} (UTC) · {r['label']}",
+                           "columns": ["bucket (UTC)", *OUTCOMES, "total"],
+                           "rows": [[b["bucket"], *[b[o] for o in OUTCOMES], b["total"]] for b in series]}],
+                "notes": ["Buckets without inspections are omitted."]}
+
+    def latency_summary(self, since=None, until=None, preset=None, category=None, source_type=None) -> dict:
+        r = self.range(since, until, preset)
+        a = self._analytics(r, category_key=self.category(category), source_type=self._choice(source_type, SOURCE_TYPES, "source_type"))
+        L = a["latency_ms"]
+        f = lambda v: "insufficient samples" if v is None else f"{v:.1f}"  # noqa: E731
+        rows = [[k, s["n"], f(s["median"]), f(s["p95"]), f(s["p99"])] for k, s in L.items()]
+        return {"range": r, "data": {"latency_ms": L, "min_samples": MIN_SAMPLES},
+                "facts": [{"title": f"Latency in ms · {r['label']}", "columns": ["measure", "n", "median", "p95", "p99"], "rows": rows}],
+                "notes": [f"Percentiles need at least {MIN_SAMPLES['median']} (median), {MIN_SAMPLES['p95']} (p95) and "
+                          f"{MIN_SAMPLES['p99']} (p99) samples. Loopback deployment: no real network latency."]}
+
+    def reliability_summary(self, since=None, until=None, preset=None, category=None, source_type=None) -> dict:
+        r = self.range(since, until, preset)
+        a = self._analytics(r, category_key=self.category(category), source_type=self._choice(source_type, SOURCE_TYPES, "source_type"))
+        R, A = a["reliability"], a["acquisition"]
+        D = A["date_range_split"]
+        rows = [[k.replace("_", " "), R[k]] for k in ("cloud_timeouts", "cloud_unavailable", "cloud_backlog_full", "cloud_no_time_left",
+                                                     "cloud_invalid_output", "system_failures", "deadline_missed", "late_cloud_records")]
+        rows += [[f"error event {k}", v] for k, v in R["error_events"].items()]
+        rows += [["camera frames captured (snapshots)", D["camera_frames_captured"]], ["camera frames dropped (snapshots)", D["camera_frames_dropped"]],
+                 ["folder backpressure waits (snapshots)", D["backpressure_waits"]]]
+        un = [[s["session_id"][:8], s["source_type"], "unavailable" if s["dropped"] is None else s["dropped"],
+               "unavailable" if s["backpressure_waits"] is None else s["backpressure_waits"]] for s in A["not_date_range_split"]]
+        facts = [{"title": f"Reliability · {r['label']}", "columns": ["measure", "count"], "rows": rows}]
+        if un:
+            facts.append({"title": "Sessions recorded before snapshots (whole-session totals, not date-range split)",
+                          "columns": ["session", "source", "dropped", "backpressure waits"], "rows": un})
+        return {"range": r, "data": {"reliability": R, "acquisition": A}, "facts": facts,
+                "notes": [f"Frame drops and backpressure come from cumulative snapshots (resolution ~{A['resolution_s']:g} s). "
+                          "Unavailable historical values are not zero."]}
+
+    def cloud_unavailability(self, since=None, until=None, preset=None) -> dict:
+        r = self.range(since, until, preset)
+        a = self._analytics(r)
+        R = a["reliability"]
+        bad = ("timeout", "unavailable", "skipped_backlog_full", "skipped_no_time")
+        where, args = self.ctx.db._filters(since=r["since"], until=r["until"], escalated=True)
+        rows = self.ctx.db._rows(
+            "SELECT i.item_id, i.created_utc, i.filename, d.outcome, d.cloud_status, d.reason, d.edge_score FROM items i "
+            "JOIN decisions d ON d.item_id = i.item_id WHERE (d.cloud_status IN (?, ?, ?, ?) OR (d.source != 'cloud' "
+            "AND d.route_state IN ('uncertain', 'no_edge_score')))" + where + " ORDER BY i.seq DESC LIMIT ?",
+            (*bad, *args, MAX_ROWS))
+        by_outcome: dict[str, int] = {}
+        for s, n in R["cloud_status_of_escalated"].items():
+            if s not in ("ok", "degraded", "not_called"):
+                by_outcome[s] = n
+        p = self.ctx.cloud_probe(force=True)          # 'now' means a fresh check, not the cached probe
+        return {"range": r, "data": {"cloud_status_of_escalated": R["cloud_status_of_escalated"], "escalated": R["escalated"],
+                                     "examples": rows, "cloud_now": {"reachable": p["reachable"], "status": p["status"]}},
+                "facts": [{"title": f"Escalated inspections without a valid cloud verdict · {r['label']}",
+                           "columns": ["cloud status", "inspections"], "rows": [[k, v] for k, v in by_outcome.items()] or [["none", 0]]},
+                          {"title": f"Examples (newest first, up to {MAX_ROWS})", "columns": ["inspection", "time (UTC)", "file", "outcome", "cloud status", "edge score"],
+                           "rows": [[x["item_id"], x["created_utc"], x["filename"], x["outcome"], x["cloud_status"],
+                                     None if x["edge_score"] is None else round(x["edge_score"], 4)] for x in rows]}],
+                "links": [{"label": x["item_id"][:8], "href": f"/app/#/inspection/{x['item_id']}"} for x in rows],
+                "notes": ["Policy: an uncertain item without a valid cloud verdict is held for REVIEW (on_uncertain_without_cloud = review); "
+                          "items the edge model decided confidently were not affected.",
+                          f"Cloud service now: {'reachable' if p['reachable'] else 'not reachable'}."]}
+
+    def list_inspections(self, since=None, until=None, preset=None, category=None, source_type=None, outcome=None,
+                         escalated=None, session_id=None, limit=10) -> dict:
+        r = self.range(since, until, preset)
+        try:
+            limit = max(1, min(MAX_ROWS, int(limit)))
+        except (TypeError, ValueError):
+            raise ToolError("invalid_limit", f"limit must be an integer 1..{MAX_ROWS}") from None
+        if escalated not in (None, True, False):
+            raise ToolError("invalid_escalated", "escalated must be true or false")
+        f = dict(since=r["since"], until=r["until"], category_key=self.category(category),
+                 source_type=self._choice(source_type, SOURCE_TYPES, "source_type"), outcome=self._choice(outcome, OUTCOMES, "outcome"),
+                 escalated=escalated,
+                 session_id=self._uuid_or_prefix(session_id, "session", self.ctx.db.session) if session_id else None)
+        f = {k: v for k, v in f.items() if v is not None}
+        total = self.ctx.db.count_items(**f)
+        items = self.ctx.db.items(limit=limit, **f)
+        rows = [[i["item_id"], i["created_utc"], i["category_key"], i["source_type"], i["filename"], i["outcome"], i["route_state"],
+                 None if i["edge_score"] is None else round(i["edge_score"], 4),
+                 None if i["cloud_score"] is None else round(i["cloud_score"], 4), i["reason"]] for i in items]
+        return {"range": r, "data": {"total": total, "shown": len(items), "filters": f, "items": items},
+                "facts": [{"title": f"Inspections ({len(items)} of {total} matching, newest first) · {r['label']}",
+                           "columns": ["inspection", "time (UTC)", "category", "source", "file", "outcome", "routing", "edge score",
+                                       "cloud score", "reason"], "rows": rows}],
+                "links": [{"label": i["item_id"][:8], "href": f"/app/#/inspection/{i['item_id']}"} for i in items]}
+
+    def inspection_detail(self, inspection_id: str) -> dict:
+        from piad_ec.app.services import inspection_view
+        iid = self._uuid_or_prefix(inspection_id, "inspection", self.ctx.db.item)
+        v = inspection_view(self.ctx, iid)
+        d = v["decision"] or {}
+        preds = [{"role": p["role"], "model": p["model"]["version"], "model_status": p["model_status"], "status": p["status"],
+                  "score": p["score"], "late": p["late"], "model_ms": (p["timing_ms"] or {}).get("total"),
+                  "error": p["error"]} for p in v["predictions"]]
+        t = d.get("thresholds") or {}
+        rows = [["outcome", d.get("outcome")], ["decided by", d.get("source")], ["basis", d.get("basis")],
+                ["routing state", d.get("route_state")], ["reason", d.get("reason")], ["edge score", d.get("edge_score")],
+                ["cloud score", d.get("cloud_score")], ["cloud status", d.get("cloud_status")],
+                ["thresholds", f"normal <= {t.get('normal_at_or_below')}, anomaly > {t.get('anomaly_above')}, cloud reject > {t.get('cloud_tau')}"],
+                ["policy", f"{d.get('policy_id')} ({d.get('policy_status')})"], ["decision latency ms", d.get("latency_ms")],
+                ["deadline met", d.get("deadline_met")], ["actuator command", (v["actuation"] or {}).get("command")],
+                ["category", v["category_key"]], ["source", v["source_type"]], ["file", v["filename"]],
+                ["created (UTC)", v["created_utc"]], ["session", v["session_id"]]]
+        return {"range": None, "data": {"inspection_id": iid, "decision": d, "routing_explanation": v["routing_explanation"],
+                                        "predictions": preds, "events": [{"kind": e["kind"], "utc": e["utc"], "detail": e["detail"]} for e in v["events"]],
+                                        "timeline": v["timeline"]},
+                "facts": [{"title": f"Inspection {iid}", "columns": ["field", "value"], "rows": rows},
+                          {"title": "Predictions", "columns": ["role", "model", "status", "score", "late", "model ms"],
+                           "rows": [[p["role"], p["model"], p["status"], p["score"], p["late"], p["model_ms"]] for p in preds]}],
+                "links": [{"label": "inspection record", "href": f"/app/#/inspection/{iid}"}],
+                "notes": ["The routing explanation is the stored decision trace; it states which thresholds applied, not a physical cause."]}
+
+    def list_sessions(self, since=None, until=None, preset=None, limit=10) -> dict:
+        r = self.range(since, until, preset)
+        try:
+            limit = max(1, min(MAX_ROWS, int(limit)))
+        except (TypeError, ValueError):
+            raise ToolError("invalid_limit", f"limit must be an integer 1..{MAX_ROWS}") from None
+        ss = list(reversed(self.ctx.db.sessions_overlapping(r["since"], r["until"])))[:limit]
+        rows = [[s["session_id"], s["source_type"], s["category_key"], s["state"], s["created_utc"], s["stopped_utc"], s["end_reason"],
+                 (s["counters"].get("counters") or {}).get("processed")] for s in ss]
+        return {"range": r, "data": {"sessions": [{k: s[k] for k in ("session_id", "source_type", "category_key", "state",
+                                                                      "created_utc", "started_utc", "stopped_utc", "end_reason")} for s in ss]},
+                "facts": [{"title": f"Sessions (newest first) · {r['label']}",
+                           "columns": ["session", "source", "category", "state", "created (UTC)", "stopped (UTC)", "end reason", "processed"],
+                           "rows": rows}],
+                "links": [{"label": f"session {s['session_id'][:8]} summary (CSV)", "href": f"/api/v1/sessions/{s['session_id']}/summary.csv"} for s in ss]}
+
+    def session_summary(self, session_id: str | None = None) -> dict:
+        from piad_ec.app.analytics import session_summary
+        if session_id in (None, "", "latest"):
+            latest = self.ctx.db.sessions(limit=1)
+            if not latest:
+                raise ToolError("session_not_found", "no acquisition session has been recorded")
+            sid = latest[0]["session_id"]
+        else:
+            sid = self._uuid_or_prefix(session_id, "session", self.ctx.db.session)
+        s = session_summary(self.ctx, sid)
+        ses, an = s["session"], s["analytics"]
+        q, c = an["quality"], ses.get("counters") or {}
+        rows = [["session", sid], ["source", ses.get("source_type")], ["category", ses.get("category_key")], ["state", ses.get("state")],
+                ["end reason", ses.get("end_reason")], ["started (UTC)", ses.get("started_utc")], ["stopped (UTC)", ses.get("stopped_utc")],
+                ["frames captured", c.get("captured")], ["processed", c.get("processed")], ["dropped", c.get("dropped")],
+                ["read failures", c.get("read_failed")], ["cancelled", c.get("cancelled")],
+                *[[o, q["outcomes"][o]] for o in OUTCOMES], ["defect rate", _fmt_pct(q["defect_rate"])],
+                ["escalated", q["escalated"]], ["decision latency median ms (n)",
+                 f"{'insufficient samples' if an['latency_ms']['decision_all']['median'] is None else round(an['latency_ms']['decision_all']['median'], 1)} (n={an['latency_ms']['decision_all']['n']})"]]
+        cfg = ses.get("config") or {}
+        return {"range": None, "data": {"session": {k: ses.get(k) for k in ("session_id", "source_type", "category_key", "state", "end_reason",
+                                                                            "created_utc", "started_utc", "stopped_utc", "counters", "failed")},
+                                        "config": {k: cfg.get(k) for k in ("root", "path", "order", "interval_ms", "queue_capacity",
+                                                                           "queue_policy", "files", "device", "device_label") if k in cfg},
+                                        "quality": q, "latency_ms": an["latency_ms"], "reliability": an["reliability"]},
+                "facts": [{"title": f"Session {sid[:8]}", "columns": ["field", "value"], "rows": rows}],
+                "links": [{"label": "summary (JSON)", "href": f"/api/v1/sessions/{sid}/summary"},
+                          {"label": "summary (CSV)", "href": f"/api/v1/sessions/{sid}/summary.csv"}]}
+
+    def system_status(self) -> dict:
+        from piad_ec.app.services import readiness
+        st, rd = readiness(self.ctx)
+        p = self.ctx.cloud_probe(force=True)          # 'now' means a fresh check, not the cached probe
+        act = self.ctx.acquisition.manager.active() if self.ctx.acquisition else None
+        edge = [{"category": k, "model": m["registry_id"], "status": m["status"], "loaded": m["loaded"]} for k, m in self.ctx.edge_models.items()]
+        cloud = [{"category": k, "model": m["registry_id"], "status": m["status"]} for k, m in self.ctx.cloud_models.items()]
+        pol = [{"category": k, "policy": p_.policy_id, "status": p_.status, "thresholds": p_.thresholds()} for k, p_ in self.ctx.policies.items()]
+        rows = [["readiness", rd["status"]], ["cloud service", "reachable" if p["reachable"] else "not reachable"],
+                *[[f"edge model {e['category']}", f"{e['model']} ({e['status']}, {'loaded' if e['loaded'] else 'not loaded'})"] for e in edge],
+                *[[f"cloud model {c['category']}", f"{c['model']} ({c['status']})"] for c in cloud],
+                *[[f"routing {x['category']}", f"{x['policy']} ({x['status']})"] for x in pol],
+                ["active acquisition session", f"{act.spec.source_type} {act.state}" if act else "none"]]
+        return {"range": None, "data": {"readiness": rd["status"], "cloud_reachable": p["reachable"], "edge_models": edge,
+                                        "cloud_models": cloud, "routing": pol,
+                                        "active_session": None if not act else {"source_type": act.spec.source_type, "state": act.state}},
+                "facts": [{"title": "System status (now)", "columns": ["item", "value"], "rows": rows}],
+                "notes": ["Service addresses, file locations and credentials are not reported."]}
+
+    def explain_terms(self, terms: list | None = None) -> dict:
+        keys = list(GLOSSARY)
+        if terms:
+            want = [str(t).strip() for t in terms][:10]
+            sel = []
+            for t in want:
+                tl = t.lower().replace(" ", "_")
+                sel += [k for k in keys if tl == k.lower() or tl == k.lower().removeprefix("metric:") or tl in k.lower()]
+            keys = list(dict.fromkeys(sel)) or keys
+        return {"range": None, "data": {"definitions": {k: GLOSSARY[k] for k in keys}},
+                "facts": [{"title": "Definitions", "columns": ["term", "definition"], "rows": [[k.removeprefix("metric:"), GLOSSARY[k]] for k in keys]}]}

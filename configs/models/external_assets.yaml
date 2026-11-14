@@ -1,0 +1,25 @@
+# External (non-Hugging-Face) assets. Verified 2026-11-10 before any download (D55). An asset is downloaded only
+# by scripts/15_fetch_external.py, only if `approved: true`, and only if size and SHA-256 match; nothing is
+# downloaded implicitly (anomalib's own auto-download paths are never used).
+assets:
+  efficientad_teacher_weights:
+    kind: archive
+    url: https://github.com/open-edge-platform/anomalib/releases/download/efficientad_pretrained_weights/efficientad_pretrained_weights.zip
+    source: "official anomalib release 'EfficientAD Pretrained Weights' (tag efficientad_pretrained_weights, published 2023-05-31, repository open-edge-platform/anomalib); teacher networks distilled for the EfficientAD paper (arXiv 2303.14535)"
+    version: "release tag efficientad_pretrained_weights (asset updated 2023-05-31T14:22:13Z)"
+    bytes: 39960466
+    sha256: c09aeaa2b33f244b3261a5efdaeae8f8284a949470a4c5a526c61275fe62684a   # pinned in anomalib 2.7 lightning_model.WEIGHTS_DOWNLOAD_INFO; GitHub provides no digest for this asset
+    license: "Apache-2.0 (anomalib repository licence; the release asset carries no separate licence file)"
+    usage_terms_note: "Distributed by the anomalib project as part of its Apache-2.0 repository release. Weights are derived from ImageNet-trained networks (as are the torchvision weights already in use, D23)."
+    approved: true
+    local_dir: models/pretrained/efficientad_teacher
+  imagenette2:
+    kind: archive
+    url: https://s3.amazonaws.com/fast-ai-imageclas/imagenette2.tgz
+    source: "fast.ai Imagenette (github.com/fastai/imagenette, README download link); 10-class subset of ImageNet"
+    version: imagenette2 (full size)
+    sha256: 6cbfac238434d89fe99e651496f0812ebc7a10fa62bd42d6874042bf01de4efd   # pinned in anomalib 2.7 lightning_model.IMAGENETTE_DOWNLOAD_INFO
+    license: "Repository (code/README) Apache-2.0; the images are ImageNet images whose terms of access (non-commercial research / education, agreement per user) are not granted by that licence"
+    usage_terms_note: "UNCLEAR for this project: not downloaded. EfficientAD is trained without the ImageNet penalty term (configuration `penalty: none`, D55). The paper-faithful configuration remains defined but blocked until terms are resolved."
+    approved: false
+    local_dir: data/external/imagenette2

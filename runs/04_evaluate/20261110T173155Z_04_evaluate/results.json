@@ -1,0 +1,180 @@
+{
+ "_extract": {
+  "note": "Release extract: ONLY the validation-derived decision thresholds (tau) read by src/piad_ec/app/routing.py. Values are copied unchanged from the original evaluation record of the development workspace; all other fields were left out.",
+  "source_run": "20261110T173155Z_04_evaluate",
+  "source_file": "runs/04_evaluate/20261110T173155Z_04_evaluate/results.json",
+  "source_sha256": "032a516e29eb3b03c5832321a2ae85fb8f8bab48869a8f797b90fb1bbaf0c143",
+  "protocol": "corrected",
+  "model": "patchcore"
+ },
+ "categories": {
+  "Real/CL/01Valve": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 3.231109619140625
+     },
+     "frr_0.05": {
+      "tau": 3.230272054672241
+     }
+    }
+   }
+  },
+  "Real/CL/02Tube": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 2.821216344833374
+     },
+     "frr_0.05": {
+      "tau": 2.7614400386810303
+     }
+    }
+   }
+  },
+  "Real/CL/03Cup": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 1.601742148399353
+     },
+     "frr_0.05": {
+      "tau": 1.5896363258361816
+     }
+    }
+   }
+  },
+  "Real/CL/04USB": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 2.4817981719970703
+     },
+     "frr_0.05": {
+      "tau": 2.4593327045440674
+     }
+    }
+   }
+  },
+  "Real/CL/05Joint": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 2.6614859104156494
+     },
+     "frr_0.05": {
+      "tau": 2.6006805896759033
+     }
+    }
+   }
+  },
+  "Real/CL/06PaperCup": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 1.9557253122329712
+     },
+     "frr_0.05": {
+      "tau": 1.8175625801086426
+     }
+    }
+   }
+  },
+  "Real/CL/07Lighter": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 2.168628454208374
+     },
+     "frr_0.05": {
+      "tau": 2.140765428543091
+     }
+    }
+   }
+  },
+  "Real/CL/08Cube": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 2.372668981552124
+     },
+     "frr_0.05": {
+      "tau": 2.333998918533325
+     }
+    }
+   }
+  },
+  "Real/CL/09Lamp": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 2.4532413482666016
+     },
+     "frr_0.05": {
+      "tau": 2.4371325969696045
+     }
+    }
+   }
+  },
+  "Real/CL/10Bolt": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 2.0436573028564453
+     },
+     "frr_0.05": {
+      "tau": 2.0366246700286865
+     }
+    }
+   }
+  },
+  "Real/IL/11Filter": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 2.0278878211975098
+     },
+     "frr_0.05": {
+      "tau": 1.8428773880004883
+     }
+    }
+   }
+  },
+  "Real/IL/12Wand": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 2.5412678718566895
+     },
+     "frr_0.05": {
+      "tau": 2.5358569622039795
+     }
+    }
+   }
+  },
+  "Real/IL/13Wheel": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 1.9161388874053955
+     },
+     "frr_0.05": {
+      "tau": 1.847317099571228
+     }
+    }
+   }
+  },
+  "Real/IL/14Bearing": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 1.9256120920181274
+     },
+     "frr_0.05": {
+      "tau": 1.9241257905960083
+     }
+    }
+   }
+  }
+ }
+}

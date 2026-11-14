@@ -1,0 +1,117 @@
+description: >
+  PIAD edge-cloud inspection application, workstation configuration (Phase 6). The workstation runs this backend,
+  the in-process edge model and the cloud inference service; the laptop runs the browser (dashboard, browser camera).
+server:
+  host: 127.0.0.1          # local only; the laptop reaches it through an SSH tunnel or a TLS reverse proxy (docs)
+  port: 8000
+  max_upload_mb: 20
+  cors_origins: []         # same-origin dashboard; no cross-origin access
+storage:
+  data_dir: data/app       # git-ignored (data/ is not tracked except splits); override with PIAD_APP_DATA_DIR
+  instance: default
+  thumbnail_px: 160
+logging: {level: INFO, json: true, to_file: true}
+pipeline:
+  deadline_ms: 1000        # time from capture/receipt until the decision must be final (placeholder for the demo
+                           # line; no conveyor has been measured)
+  cloud_timeout_ms: 500
+  actuation_margin_ms: 20
+  cloud_workers: 2
+  max_cloud_backlog: 2
+edge:
+  backend: local           # EfficientAD-S in-process (GPU)
+  device: cuda
+  timeout_ms: null
+cloud:
+  backend: http            # PatchCore serve-v1 behind the inference-service HTTP boundary (service: Phase 6.2)
+  name: patchcore-cloud
+  url: http://127.0.0.1:8001   # override with PIAD_CLOUD_URL; never sent to the browser
+  request_timeout_s: 10
+  health_timeout_s: 1.0
+  health_cache_s: 5
+categories:
+  Sim/CL/Parts:
+    edge_model: efficientad-s-pilot-70k/corrected      # EXPERIMENTAL (role edge-experimental)
+    cloud_model: patchcore-256-v1/sim/corrected/serve-v1
+    edge_eval_run: 20261110T172632Z_04_evaluate         # validation-derived thresholds of the pilot
+    cloud_eval_run: 20261110T174805Z_04_evaluate        # validation-derived thresholds of serve-v1 (Sim)
+    routing:
+      # DEMO routing configuration (status demo) - thresholds from VALIDATION scores only; not calibrated for
+      # production. confident normal <= 80th percentile of the edge validation scores; confident anomaly > edge
+      # tau(1 %); uncertain in between -> cloud (tau 5 %); no valid cloud verdict -> REVIEW.
+      policy_id: demo-parts-v1
+      status: demo
+      normal_at_or_below: {edge_val_quantile: 0.80}
+      anomaly_above: {edge_tau: frr_0.01}
+      cloud_tau: {cloud_tau: frr_0.05}
+      on_uncertain_without_cloud: review
+      on_system_failure: review
+  Real/IL/11Filter:
+    edge_model: efficientad-s-pilot-70k/corrected      # EXPERIMENTAL; known lighting false alarms on this category
+    cloud_model: patchcore-256-v1/real/corrected/serve-v1
+    edge_eval_run: 20261110T172632Z_04_evaluate
+    cloud_eval_run: 20261110T173155Z_04_evaluate        # validation-derived thresholds of serve-v1 (Real)
+    routing:
+      policy_id: demo-filter-v1
+      status: demo
+      normal_at_or_below: {edge_val_quantile: 0.80}
+      anomaly_above: {edge_tau: frr_0.01}
+      cloud_tau: {cloud_tau: frr_0.05}
+      on_uncertain_without_cloud: review
+      on_system_failure: review
+acquisition:
+  # Image sources (Phase 6.3). One active session at a time; every frame goes through the same inspection pipeline.
+  inspection_workers: 2        # consumer threads taking frames from the session queue (edge GPU calls are serialised)
+  max_queue_capacity: 64       # upper bound for any per-session queue capacity
+  status_flush_s: 1.0          # session counters are persisted this often
+  max_listed_failures: 50      # failed frames listed per session (all are counted)
+  stop_timeout_s: 60
+  folder_roots:                # the only folders the application may read (chosen by name in the UI; no paths)
+    demo: data/demo            # curated demo folders written by scripts/25_make_demo_folders.py (git-ignored)
+    piad: "@dataset"           # the PIAD dataset root (configs/dataset/piad.yaml), opened read-only
+  folder:
+    interval_ms: 500           # one image every 500 ms (divided by speed); 0 = as fast as inspection allows
+    speed: 1.0
+    order: natural             # natural / name / mtime / shuffle (seeded): deterministic
+    recursive: false
+    max_files: 10000
+    queue_capacity: 8          # policy block: a full queue pauses reading; no image is dropped
+  device_camera:               # camera attached to THIS (backend) machine; none on the GPU workstation
+    enabled: true
+    device: "0"                # index or /dev/videoN; override with PIAD_CAMERA_DEVICE (e.g. the Logitech)
+    interval_ms: 1000
+    width: null
+    height: null
+    fps: null
+    encoding: jpg
+    jpeg_quality: 95
+    reconnect_attempts: 5
+    reconnect_backoff_ms: 500
+    flush_frames: 2            # stale driver-buffered frames discarded before each capture
+    queue_capacity: 4
+    queue_policy: drop_oldest  # cameras never wait: when inspection lags the oldest frame is dropped (counted)
+  browser_camera:              # camera of the machine running the browser (laptop), posted to /api/v1/ingest/frames
+    enabled: true
+    interval_ms: 1000
+    max_width: 1280
+    jpeg_quality: 0.92
+    idle_timeout_s: 30         # running session without frames for this long (browser closed) -> stopped
+    queue_capacity: 4
+    queue_policy: drop_oldest
+assistant:                     # Phase 6.6 read-only inspection assistant (docs/ASSISTANT.md)
+  enabled: true                # language-model mode allowed; the offline rules always work
+  provider: anthropic          # anthropic / openai_compatible / none; PIAD_ASSISTANT_PROVIDER (Phase 6.8: the local Qwen3
+                               # server is openai_compatible, started with scripts/demo.sh up --llm)
+  model: null                  # no default model: set PIAD_ASSISTANT_MODEL (e.g. claude-opus-5-5) to enable LLM mode;
+                               # credentials (ANTHROPIC_API_KEY) come from the server environment only
+  base_url: null               # openai_compatible only; PIAD_ASSISTANT_BASE_URL (e.g. http://127.0.0.1:8002/v1)
+  request_timeout_s: 30
+  total_timeout_s: 60          # PIAD_ASSISTANT_TIMEOUT_S
+  max_tool_calls: 8
+  max_tokens: 2000
+  max_question_chars: 1000
+  max_conversations: 200
+  conversation_ttl_s: 3600
+  history_turns: 6
+testing:
+  allow_mock_inference: false

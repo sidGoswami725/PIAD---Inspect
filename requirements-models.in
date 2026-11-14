@@ -1,0 +1,8 @@
+# Phase 3 model dependencies (top level). Installed ON TOP of requirements.lock.txt, which is used as a
+# constraints file so that numpy / Pillow / SciPy / scikit-learn keep the Phase 0-2 versions.
+# Exact resolved versions: requirements-models.lock.txt
+#   .venv/bin/pip install -c requirements.lock.txt -r requirements-models.in
+--extra-index-url https://download.pytorch.org/whl/cu130
+torch==2.14.0+cu130
+torchvision==0.29.0+cu130
+anomalib==2.7.0

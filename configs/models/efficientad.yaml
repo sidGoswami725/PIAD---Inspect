@@ -1,0 +1,20 @@
+# EfficientAD-S (anomalib 2.7 EfficientAdModel, own training loop mirroring the Lightning module; D55-D57).
+model:
+  name: efficientad
+  weights: efficientad_teacher_s     # pinned teacher (configs/models/weights.yaml, verified archive)
+  model_size: small                  # EfficientAD-S
+  teacher_out_channels: 384
+  padding: false
+  image_size: 256                    # full-image square resize (D24); ImageNet normalisation inside the model
+  penalty: none                      # ImageNette penalty NOT used: terms unclear (D55); 'imagenette' is refused
+  lr: 0.0001
+  weight_decay: 0.00001
+  train_steps: 70000                 # PILOT CEILING (paper value), not an assumed budget (D57)
+  checkpoint_every: 5000             # snapshot + label-free diagnostics
+predict:
+  batch_size: 16
+  map_dtype: float32
+  checkpoint_seeds: [0]
+  latency_probe_images: 20
+  save_checkpoints: true
+seed: 0

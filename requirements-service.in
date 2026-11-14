@@ -1,0 +1,10 @@
+# Service / API dependencies (Phase 5 follow-up 2; FastAPI approved 2026-11-12). Installed ON TOP of
+# requirements.lock.txt + requirements-models.lock.txt, which are used as constraints. Exact resolved, hash-pinned
+# versions: requirements-service.lock.txt
+#   .venv/bin/pip install --require-hashes -r requirements-service.lock.txt
+# No HTTP test client (httpx) is installed: tests drive the ASGI app directly or use urllib against uvicorn.
+fastapi==0.162.5
+# ASGI server (approved 2026-11-12, Phase 6.1). Plain install without extras; its dependencies click and h11 are
+# already pinned in requirements-models.lock.txt.
+uvicorn==0.54.0
+# anthropic==2.8.0 approved for Phase 6.6 (optional GenAI assistant); not installed yet.

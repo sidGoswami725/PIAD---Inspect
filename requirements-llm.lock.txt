@@ -1,0 +1,15 @@
+# Phase 6.8 optional local language model server (user decision 2026-11-13: Qwen3-4B-Instruct-2507 through Transformers,
+# separate process; the inspection application never imports these). Resolved against the installed environment with
+# pip 25.1.1 --dry-run on 2026-11-13: adds 5 packages and changes no installed package (torch, huggingface_hub 2.4.0,
+# safetensors, numpy, pyyaml, packaging, tqdm, filelock stay as locked in requirements-models.lock.txt).
+# Install: .venv/bin/pip install --require-hashes --no-deps -r requirements-llm.lock.txt
+regex==2026.9.29 \
+    --hash=sha256:4fb41211d2333eb930a51e0546a65999761cf1f572a4da56ef9b8a62966c06f2
+shellingham==1.5.4 \
+    --hash=sha256:7ecfff8f2fd72616f7481040475a65b2bf8af90a56c89140852d1120324e8686
+tokenizers==0.23.3 \
+    --hash=sha256:376851d22bcf9d650a5c3090bb83e6cf9e895fbf0595369fa4cd43c1f69b5f87
+transformers==5.20.2 \
+    --hash=sha256:7ae75dbc1fb3922aff1b6c97b9e5479d6cf26fd86a8866bfb71324190479f807
+typer==0.29.1 \
+    --hash=sha256:00dbc549c13428bec1be55fe1f4d0fb8c6637a310e4f178ef14abe9534ee7b58

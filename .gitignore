@@ -1,0 +1,26 @@
+# Python environment and caches
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Secrets / local settings (copy .env.example to .env and edit; never commit it)
+.env
+
+# Model files: supplied separately (docs/MODEL_SETUP.md). Only the checksum manifest is tracked.
+models/*
+!models/MODEL_FILES.sha256
+
+# PIAD dataset (if placed or linked inside the project) and the demo images copied from it (licence unclear)
+data/PIAD_dataset
+data/demo/*/
+data/demo/*.tmp/
+
+# Runtime data: inspection databases, images, heatmaps, logs, archives
+data/app/
+
+# Output of the end-to-end system test (scripts/30_system_e2e.py)
+reports/
+runs/30_system_e2e/
+docs/EXPERIMENT_REGISTRY.md

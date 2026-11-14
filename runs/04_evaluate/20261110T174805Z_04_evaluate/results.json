@@ -1,0 +1,204 @@
+{
+ "_extract": {
+  "note": "Release extract: ONLY the validation-derived decision thresholds (tau) read by src/piad_ec/app/routing.py. Values are copied unchanged from the original evaluation record of the development workspace; all other fields were left out.",
+  "source_run": "20261110T174805Z_04_evaluate",
+  "source_file": "runs/04_evaluate/20261110T174805Z_04_evaluate/results.json",
+  "source_sha256": "943ae796cc2df078d8105bb29baaf6123bf03ac2da7dd7d311cd377ae391fbd8",
+  "protocol": "corrected",
+  "model": "patchcore"
+ },
+ "categories": {
+  "Sim/CL/Axletree": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 2.8407628536224365
+     },
+     "frr_0.05": {
+      "tau": 2.8397953510284424
+     }
+    }
+   }
+  },
+  "Sim/CL/Box": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 1.8753188848495483
+     },
+     "frr_0.05": {
+      "tau": 1.856592059135437
+     }
+    }
+   }
+  },
+  "Sim/CL/Can": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 2.043893337249756
+     },
+     "frr_0.05": {
+      "tau": 1.9739221334457397
+     }
+    }
+   }
+  },
+  "Sim/CL/Chain": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 2.0760788917541504
+     },
+     "frr_0.05": {
+      "tau": 2.0760788917541504
+     }
+    }
+   }
+  },
+  "Sim/CL/Gear": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 2.0891661643981934
+     },
+     "frr_0.05": {
+      "tau": 1.9407671689987183
+     }
+    }
+   }
+  },
+  "Sim/CL/Keyring": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 2.639270067214966
+     },
+     "frr_0.05": {
+      "tau": 2.639270067214966
+     }
+    }
+   }
+  },
+  "Sim/CL/Motor": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 3.3840274810791016
+     },
+     "frr_0.05": {
+      "tau": 3.3840274810791016
+     }
+    }
+   }
+  },
+  "Sim/CL/Parts": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 2.5479257106781006
+     },
+     "frr_0.05": {
+      "tau": 2.5038886070251465
+     }
+    }
+   }
+  },
+  "Sim/CL/Picker": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 3.000227689743042
+     },
+     "frr_0.05": {
+      "tau": 3.000227689743042
+     }
+    }
+   }
+  },
+  "Sim/CL/Section": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 2.910139799118042
+     },
+     "frr_0.05": {
+      "tau": 2.910139799118042
+     }
+    }
+   }
+  },
+  "Sim/CL/Shaft": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 3.1225028038024902
+     },
+     "frr_0.05": {
+      "tau": 3.1225028038024902
+     }
+    }
+   }
+  },
+  "Sim/CL/Spray_can": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 1.4831095933914185
+     },
+     "frr_0.05": {
+      "tau": 1.4831095933914185
+     }
+    }
+   }
+  },
+  "Sim/CL/Spring": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 2.010998487472534
+     },
+     "frr_0.05": {
+      "tau": 1.8559026718139648
+     }
+    }
+   }
+  },
+  "Sim/CL/Sprockets": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 3.379079580307007
+     },
+     "frr_0.05": {
+      "tau": 3.350848436355591
+     }
+    }
+   }
+  },
+  "Sim/IL/Amphora": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 2.565889596939087
+     },
+     "frr_0.05": {
+      "tau": 2.5534422397613525
+     }
+    }
+   }
+  },
+  "Sim/IL/Teapot": {
+   "image": {
+    "at_threshold": {
+     "frr_0.01": {
+      "tau": 2.7601161003112793
+     },
+     "frr_0.05": {
+      "tau": 2.732611656188965
+     }
+    }
+   }
+  }
+ }
+}

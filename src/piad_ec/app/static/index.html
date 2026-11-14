@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PIAD Inspect</title>
+<link rel="stylesheet" href="/static/css/app.css">
+<script type="module" src="/static/js/app.js"></script>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar" aria-label="Main navigation">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+      <div class="brand-text"><strong>PIAD Inspect</strong><small>Edge–cloud visual inspection</small></div>
+    </div>
+    <nav class="nav" id="nav">
+      <a href="#/live" data-route="live" id="nav-live"><i class="ico ico-live" aria-hidden="true"></i><span>Live inspection</span></a>
+      <a href="#/overview" data-route="overview" id="nav-overview"><i class="ico ico-chart" aria-hidden="true"></i><span>Production overview</span></a>
+      <a href="#/history" data-route="history" id="nav-history"><i class="ico ico-list" aria-hidden="true"></i><span>Inspection history</span></a>
+      <a href="#/system" data-route="system" id="nav-system"><i class="ico ico-pulse" aria-hidden="true"></i><span>System health</span></a>
+      <div class="nav-sep"></div>
+      <a href="#/assistant" data-route="assistant" id="nav-assistant"><i class="ico ico-spark" aria-hidden="true"></i><span>Assistant</span></a>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="foot-row"><span class="foot-k">Routing</span><span class="foot-v warn-text">DEMO policy</span></div>
+      <div class="foot-row"><span class="foot-k">Edge model</span><span class="foot-v warn-text">EXPERIMENTAL</span></div>
+      <div class="foot-row"><span class="foot-k">Actuator</span><span class="foot-v">simulated</span></div>
+      <div class="foot-row"><span class="foot-k">Build</span><span class="foot-v mono" id="build">…</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <h1 id="page-title">…</h1>
+      <div class="status-strip" aria-live="polite">
+        <span class="chip" id="chip-backend" title="Backend readiness (/api/v1/health/ready)">backend: …</span>
+        <span class="chip" id="chip-cloud" title="Cloud PatchCore service">cloud: …</span>
+        <span class="chip" id="chip-live" title="Live updates (Server-Sent Events)">live: …</span>
+        <a class="chip" id="chip-session" href="#/live" title="Acquisition session">session: …</a>
+      </div>
+    </header>
+    <div class="banner hidden" id="conn-banner" role="alert"></div>
+    <main id="view" class="view"></main>
+  </div>
+</div>
+</body>
+</html>

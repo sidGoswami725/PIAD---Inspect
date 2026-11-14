@@ -1,0 +1,431 @@
+# IMMUTABLE MODEL REGISTRY - release subset: the 5 entries the application uses, copied unchanged from the
+# development registry (entries are protected by entry_sha256; never edit them). See MODEL_ASSETS.md.
+models:
+  patchcore-256-v1/real/corrected:
+    role: cloud-baseline
+    model: patchcore
+    protocol: corrected
+    seed: 0
+    predict_run: 20261108T080505Z_07_predict
+    git_commit: 33465306da211d0dc1f1aa730e618d736fbf8985
+    git_dirty: false
+    model_config:
+      backbone: wide_resnet50_2.tv_in1k
+      layers:
+      - layer2
+      - layer3
+      coreset_sampling_ratio: 0.1
+      num_neighbors: 9
+      image_size: 256
+      fit_batch_size: 16
+      seed: 0
+      weights_sha256: df6fb6c4824769769de18e14088475fd6ee94236849aa4e5d8022ba9d9a9a16c
+      random_init: false
+      numerics:
+        cudnn_deterministic: true
+        cudnn_benchmark: false
+        deterministic_algorithms: warn_only
+        cudnn_allow_tf32: false
+        matmul_allow_tf32: false
+        CUBLAS_WORKSPACE_CONFIG: :4096:8
+      anomalib: 2.7.0
+      torch: 2.14.0+cu130
+      timm: 1.0.31
+    model_config_sha256: 9d97b49fd8fd595cf8ba5efbfc7db78ebe9345599ebd3a31836f9154459112a3
+    weights:
+      hf_repo: timm/wide_resnet50_2.tv_in1k
+      revision: 343c5fa59ca8a131e0cdf42144a641b36a0387c2
+      filename: model.safetensors
+      sha256: df6fb6c4824769769de18e14088475fd6ee94236849aa4e5d8022ba9d9a9a16c
+      bytes: '275835296'
+      license: bsd-3-clause
+      description: torchvision Wide-ResNet-50-2 ImageNet-1k weights (IMAGENET1K_V1) in timm format
+      local_path: models/pretrained/wide_resnet50_2.tv_in1k/model.safetensors
+      key: wide_resnet50_2.tv_in1k
+      path: /home/ml/Documents/PE - Industrrial/piad-edge-cloud/models/pretrained/wide_resnet50_2.tv_in1k/model.safetensors
+    score_direction: higher_is_anomalous
+    files:
+    - category_key: Real/CL/01Valve
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__CL__01Valve.pt
+      sha256: f5df0d5a5798e8c5dffaf8f9cd2727794b7712a337b747477c4687a720b95a6f
+      bytes: 137154863
+    - category_key: Real/CL/02Tube
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__CL__02Tube.pt
+      sha256: f1f15ef5dd8e1c39ffb5c83cea82f2765266acc47c43736a7c1e70ad21ef4ff6
+      bytes: 93114664
+    - category_key: Real/CL/03Cup
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__CL__03Cup.pt
+      sha256: a704218eca7e5e30b2ce4d0921f1ba47440509ce90360d19d8edcb416a6f4ab7
+      bytes: 115134753
+    - category_key: Real/CL/04USB
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__CL__04USB.pt
+      sha256: bb4a6463a003de8da536b7de988c5321bd5c494341b706e4cf31212915dae0a5
+      bytes: 99406113
+    - category_key: Real/CL/05Joint
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__CL__05Joint.pt
+      sha256: 512e545faa191ee1a276457ed398f859e2645d3d13bd63ad22c0860ef0608eb8
+      bytes: 99406127
+    - category_key: Real/CL/06PaperCup
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__CL__06PaperCup.pt
+      sha256: d330cbe28d84864eca48bf955e797062c40a51b371008c8f8164775d364e0b6b
+      bytes: 122052932
+    - category_key: Real/CL/07Lighter
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__CL__07Lighter.pt
+      sha256: 3f13f19e5b9c3afb6d4e3081e844456e7c600d28ac91de198009ca358932ece7
+      bytes: 105064765
+    - category_key: Real/CL/08Cube
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__CL__08Cube.pt
+      sha256: b9b4d06aab2147834e3abf20f05bef0af37f4f2f49fc9916646b763571401f30
+      bytes: 126458152
+    - category_key: Real/CL/09Lamp
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__CL__09Lamp.pt
+      sha256: ee256994e5669841d8375862897a943241d08c098baca7c26f7d120e48e5eeed
+      bytes: 95000872
+    - category_key: Real/CL/10Bolt
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__CL__10Bolt.pt
+      sha256: 981f72f53f98a4bc068f5a2c3041fb8e122317e1714390af96d521eda23ff8d3
+      bytes: 127717672
+    - category_key: Real/IL/11Filter
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__IL__11Filter.pt
+      sha256: af8a7edd43a4039ed93f03f79a0b3f137ae7b6b5f9847f55fe28ae0f9f5aeb33
+      bytes: 144073014
+    - category_key: Real/IL/12Wand
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__IL__12Wand.pt
+      sha256: 02da1feb78f5033b4cbd178b7d7f21cabebeaa8cefc3cf1cad590087cba8c896
+      bytes: 123312424
+    - category_key: Real/IL/13Wheel
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__IL__13Wheel.pt
+      sha256: 9da81097bda45dd5efb7e5c5870b9d5959b6cc13dace750e550ca2932ccba875
+      bytes: 113248559
+    - category_key: Real/IL/14Bearing
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__IL__14Bearing.pt
+      sha256: 2edfeee55670f95413569028fad269a289f5b6d98e8902753ca1afaee302177f
+      bytes: 98773309
+    note: Phase 3B/3C seed-0 256 px checkpoint (authoritative run)
+    entry_sha256: f4a29364f4cadbf19e369f6b4898c6d1425e6d5110eb7034c6ab035ca21a2e76
+  patchcore-256-v1/sim/corrected:
+    role: cloud-baseline
+    model: patchcore
+    protocol: corrected
+    seed: 0
+    predict_run: 20261108T114205Z_07_predict
+    git_commit: 5c0dd50cd1074e71449b292bbee1b97d5b27aeea
+    git_dirty: false
+    model_config:
+      backbone: wide_resnet50_2.tv_in1k
+      layers:
+      - layer2
+      - layer3
+      coreset_sampling_ratio: 0.1
+      num_neighbors: 9
+      image_size: 256
+      fit_batch_size: 16
+      seed: 0
+      weights_sha256: df6fb6c4824769769de18e14088475fd6ee94236849aa4e5d8022ba9d9a9a16c
+      random_init: false
+      numerics:
+        cudnn_deterministic: true
+        cudnn_benchmark: false
+        deterministic_algorithms: warn_only
+        cudnn_allow_tf32: false
+        matmul_allow_tf32: false
+        CUBLAS_WORKSPACE_CONFIG: :4096:8
+      anomalib: 2.7.0
+      torch: 2.14.0+cu130
+      timm: 1.0.31
+    model_config_sha256: 9d97b49fd8fd595cf8ba5efbfc7db78ebe9345599ebd3a31836f9154459112a3
+    weights:
+      hf_repo: timm/wide_resnet50_2.tv_in1k
+      revision: 343c5fa59ca8a131e0cdf42144a641b36a0387c2
+      filename: model.safetensors
+      sha256: df6fb6c4824769769de18e14088475fd6ee94236849aa4e5d8022ba9d9a9a16c
+      bytes: '275835296'
+      license: bsd-3-clause
+      description: torchvision Wide-ResNet-50-2 ImageNet-1k weights (IMAGENET1K_V1) in timm format
+      local_path: models/pretrained/wide_resnet50_2.tv_in1k/model.safetensors
+      key: wide_resnet50_2.tv_in1k
+      path: /home/ml/Documents/PE - Industrrial/piad-edge-cloud/models/pretrained/wide_resnet50_2.tv_in1k/model.safetensors
+    score_direction: higher_is_anomalous
+    files:
+    - category_key: Sim/CL/Axletree
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Axletree.pt
+      sha256: a9c0c978e752c6ba02c06bc28533ac0643f041c7b9790404167fed18aa7057cc
+      bytes: 83044655
+    - category_key: Sim/CL/Box
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Box.pt
+      sha256: 269d7412cb0967774f9e21e686da90d8f89fec04597ff7e6779d99adb621eb65
+      bytes: 86823180
+    - category_key: Sim/CL/Can
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Can.pt
+      sha256: 275dc1ea2c16d5882da943a31f0b3b56ad93d5be8c3e2a6cfc0ef02c3c1980fa
+      bytes: 80531724
+    - category_key: Sim/CL/Chain
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Chain.pt
+      sha256: 910f7226839408ecdf335e09577f45582d84139b8b0d6c1aab8b484ff73d9335
+      bytes: 62284058
+    - category_key: Sim/CL/Gear
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Gear.pt
+      sha256: c5d0a3d4bfffa321794ace8feb12f979b0ba243d3e495f4481e9efa0276c4e0f
+      bytes: 76753171
+    - category_key: Sim/CL/Keyring
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Keyring.pt
+      sha256: d6a708b6dbe0c75976af366309a3fa044f9537f1f7d38e3e63768394ec4c8aab
+      bytes: 59138344
+    - category_key: Sim/CL/Motor
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Motor.pt
+      sha256: 29041eaf0ee1962170786e0fc99460c9c3e0a8af420c7cabc3542bd427ef9c17
+      bytes: 67315994
+    - category_key: Sim/CL/Parts
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Parts.pt
+      sha256: f81d31a7233532e07ff8647dc34e7d0eeb3287ede6ec817619120e47462f9091
+      bytes: 106324250
+    - category_key: Sim/CL/Picker
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Picker.pt
+      sha256: 5ac6ce8de0fdab47eca83afa40e160500f5420ded7b6b55b8e23921faa1cdcf1
+      bytes: 61657377
+    - category_key: Sim/CL/Section
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Section.pt
+      sha256: 36905ba091f87dd21f118115e742dfc951aedee91b4a0b74397c762fac439ca1
+      bytes: 68575528
+    - category_key: Sim/CL/Shaft
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Shaft.pt
+      sha256: e0fdec01a45228b3f7a581f8ba359078c590e9bd8441472984d2588f627d6be8
+      bytes: 66062618
+    - category_key: Sim/CL/Spray_can
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Spray_can.pt
+      sha256: d7d23dc70634507038fe01acab3eb3a8d7ac4b899cd860763bbc977b536018c5
+      bytes: 66062646
+    - category_key: Sim/CL/Spring
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Spring.pt
+      sha256: 1f2e46adfe752a1f638146b61529b2c497fd8f8476ed2e127bd3ab11d3845920
+      bytes: 71094561
+    - category_key: Sim/CL/Sprockets
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Sprockets.pt
+      sha256: 873510ee2db4c2dfa7694f36c53cc6a3de25995e6cb266afaa7f723d2bc6afa4
+      bytes: 69835062
+    - category_key: Sim/IL/Amphora
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__IL__Amphora.pt
+      sha256: c253ab9d969f2b740c2337dc46d4c8944b88ffc5ed4eae82888523638679a4a9
+      bytes: 106957096
+    - category_key: Sim/IL/Teapot
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__IL__Teapot.pt
+      sha256: 589d2c9aa57b41571d6ebbf911a2e7901f995180ad452a9fc0c660f762c1ecfa
+      bytes: 106957089
+    note: Phase 3B/3C seed-0 256 px checkpoint (authoritative run)
+    entry_sha256: 4acf126fdc9ba8c2680657085b98fbf1888efc71cb2795254110fb9e49908147
+  patchcore-256-v1/real/corrected/serve-v1:
+    derived_from: patchcore-256-v1/real/corrected
+    base_entry_sha256: f4a29364f4cadbf19e369f6b4898c6d1425e6d5110eb7034c6ab035ca21a2e76
+    model: patchcore
+    protocol: corrected
+    seed: 0
+    model_config_sha256: 9d97b49fd8fd595cf8ba5efbfc7db78ebe9345599ebd3a31836f9154459112a3
+    score_direction: higher_is_anomalous
+    role: cloud-serving
+    serving:
+      coreset: stored
+      search: anomalib
+      batch_size: 1
+    evidence:
+      variant_predict_run: 20261110T171157Z_17_patchcore_variants
+      variant_eval_run: 20261110T173155Z_04_evaluate
+      report_run: 20261110T180514Z_19_phase5_reports
+    note: 'anomalib search chosen for the initial serving implementation: identical decisions to stable search in the Phase 5 variant study; stable
+      search remains an option (D62).'
+    files:
+    - category_key: Real/CL/01Valve
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__CL__01Valve.pt
+      sha256: f5df0d5a5798e8c5dffaf8f9cd2727794b7712a337b747477c4687a720b95a6f
+      bytes: 137154863
+    - category_key: Real/CL/02Tube
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__CL__02Tube.pt
+      sha256: f1f15ef5dd8e1c39ffb5c83cea82f2765266acc47c43736a7c1e70ad21ef4ff6
+      bytes: 93114664
+    - category_key: Real/CL/03Cup
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__CL__03Cup.pt
+      sha256: a704218eca7e5e30b2ce4d0921f1ba47440509ce90360d19d8edcb416a6f4ab7
+      bytes: 115134753
+    - category_key: Real/CL/04USB
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__CL__04USB.pt
+      sha256: bb4a6463a003de8da536b7de988c5321bd5c494341b706e4cf31212915dae0a5
+      bytes: 99406113
+    - category_key: Real/CL/05Joint
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__CL__05Joint.pt
+      sha256: 512e545faa191ee1a276457ed398f859e2645d3d13bd63ad22c0860ef0608eb8
+      bytes: 99406127
+    - category_key: Real/CL/06PaperCup
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__CL__06PaperCup.pt
+      sha256: d330cbe28d84864eca48bf955e797062c40a51b371008c8f8164775d364e0b6b
+      bytes: 122052932
+    - category_key: Real/CL/07Lighter
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__CL__07Lighter.pt
+      sha256: 3f13f19e5b9c3afb6d4e3081e844456e7c600d28ac91de198009ca358932ece7
+      bytes: 105064765
+    - category_key: Real/CL/08Cube
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__CL__08Cube.pt
+      sha256: b9b4d06aab2147834e3abf20f05bef0af37f4f2f49fc9916646b763571401f30
+      bytes: 126458152
+    - category_key: Real/CL/09Lamp
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__CL__09Lamp.pt
+      sha256: ee256994e5669841d8375862897a943241d08c098baca7c26f7d120e48e5eeed
+      bytes: 95000872
+    - category_key: Real/CL/10Bolt
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__CL__10Bolt.pt
+      sha256: 981f72f53f98a4bc068f5a2c3041fb8e122317e1714390af96d521eda23ff8d3
+      bytes: 127717672
+    - category_key: Real/IL/11Filter
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__IL__11Filter.pt
+      sha256: af8a7edd43a4039ed93f03f79a0b3f137ae7b6b5f9847f55fe28ae0f9f5aeb33
+      bytes: 144073014
+    - category_key: Real/IL/12Wand
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__IL__12Wand.pt
+      sha256: 02da1feb78f5033b4cbd178b7d7f21cabebeaa8cefc3cf1cad590087cba8c896
+      bytes: 123312424
+    - category_key: Real/IL/13Wheel
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__IL__13Wheel.pt
+      sha256: 9da81097bda45dd5efb7e5c5870b9d5959b6cc13dace750e550ca2932ccba875
+      bytes: 113248559
+    - category_key: Real/IL/14Bearing
+      path: models/checkpoints/20261108T080505Z_07_predict/Real__IL__14Bearing.pt
+      sha256: 2edfeee55670f95413569028fad269a289f5b6d98e8902753ca1afaee302177f
+      bytes: 98773309
+    entry_sha256: aa783010143e89427398d936f3c8aaee5494bbd66da2dd73659462df62f71151
+  patchcore-256-v1/sim/corrected/serve-v1:
+    derived_from: patchcore-256-v1/sim/corrected
+    base_entry_sha256: 4acf126fdc9ba8c2680657085b98fbf1888efc71cb2795254110fb9e49908147
+    model: patchcore
+    protocol: corrected
+    seed: 0
+    model_config_sha256: 9d97b49fd8fd595cf8ba5efbfc7db78ebe9345599ebd3a31836f9154459112a3
+    score_direction: higher_is_anomalous
+    role: cloud-serving
+    serving:
+      coreset: stored
+      search: anomalib
+      batch_size: 1
+    evidence:
+      variant_predict_run: 20261110T172248Z_17_patchcore_variants
+      variant_eval_run: 20261110T174805Z_04_evaluate
+      report_run: 20261110T180514Z_19_phase5_reports
+    note: 'anomalib search chosen for the initial serving implementation: identical decisions to stable search in the Phase 5 variant study; stable
+      search remains an option (D62).'
+    files:
+    - category_key: Sim/CL/Axletree
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Axletree.pt
+      sha256: a9c0c978e752c6ba02c06bc28533ac0643f041c7b9790404167fed18aa7057cc
+      bytes: 83044655
+    - category_key: Sim/CL/Box
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Box.pt
+      sha256: 269d7412cb0967774f9e21e686da90d8f89fec04597ff7e6779d99adb621eb65
+      bytes: 86823180
+    - category_key: Sim/CL/Can
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Can.pt
+      sha256: 275dc1ea2c16d5882da943a31f0b3b56ad93d5be8c3e2a6cfc0ef02c3c1980fa
+      bytes: 80531724
+    - category_key: Sim/CL/Chain
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Chain.pt
+      sha256: 910f7226839408ecdf335e09577f45582d84139b8b0d6c1aab8b484ff73d9335
+      bytes: 62284058
+    - category_key: Sim/CL/Gear
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Gear.pt
+      sha256: c5d0a3d4bfffa321794ace8feb12f979b0ba243d3e495f4481e9efa0276c4e0f
+      bytes: 76753171
+    - category_key: Sim/CL/Keyring
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Keyring.pt
+      sha256: d6a708b6dbe0c75976af366309a3fa044f9537f1f7d38e3e63768394ec4c8aab
+      bytes: 59138344
+    - category_key: Sim/CL/Motor
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Motor.pt
+      sha256: 29041eaf0ee1962170786e0fc99460c9c3e0a8af420c7cabc3542bd427ef9c17
+      bytes: 67315994
+    - category_key: Sim/CL/Parts
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Parts.pt
+      sha256: f81d31a7233532e07ff8647dc34e7d0eeb3287ede6ec817619120e47462f9091
+      bytes: 106324250
+    - category_key: Sim/CL/Picker
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Picker.pt
+      sha256: 5ac6ce8de0fdab47eca83afa40e160500f5420ded7b6b55b8e23921faa1cdcf1
+      bytes: 61657377
+    - category_key: Sim/CL/Section
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Section.pt
+      sha256: 36905ba091f87dd21f118115e742dfc951aedee91b4a0b74397c762fac439ca1
+      bytes: 68575528
+    - category_key: Sim/CL/Shaft
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Shaft.pt
+      sha256: e0fdec01a45228b3f7a581f8ba359078c590e9bd8441472984d2588f627d6be8
+      bytes: 66062618
+    - category_key: Sim/CL/Spray_can
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Spray_can.pt
+      sha256: d7d23dc70634507038fe01acab3eb3a8d7ac4b899cd860763bbc977b536018c5
+      bytes: 66062646
+    - category_key: Sim/CL/Spring
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Spring.pt
+      sha256: 1f2e46adfe752a1f638146b61529b2c497fd8f8476ed2e127bd3ab11d3845920
+      bytes: 71094561
+    - category_key: Sim/CL/Sprockets
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__CL__Sprockets.pt
+      sha256: 873510ee2db4c2dfa7694f36c53cc6a3de25995e6cb266afaa7f723d2bc6afa4
+      bytes: 69835062
+    - category_key: Sim/IL/Amphora
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__IL__Amphora.pt
+      sha256: c253ab9d969f2b740c2337dc46d4c8944b88ffc5ed4eae82888523638679a4a9
+      bytes: 106957096
+    - category_key: Sim/IL/Teapot
+      path: models/checkpoints/20261108T114205Z_07_predict/Sim__IL__Teapot.pt
+      sha256: 589d2c9aa57b41571d6ebbf911a2e7901f995180ad452a9fc0c660f762c1ecfa
+      bytes: 106957089
+    entry_sha256: aedc8097e908f3f971aafce8871b33dd13c2d427d154884368631553833af67d
+  efficientad-s-pilot-70k/corrected:
+    role: edge-experimental
+    model: efficientad
+    protocol: corrected
+    seed: 0
+    predict_run: 20261110T132615Z_07_predict
+    git_commit: 8a7c2e24591a7a546c9e330321e60171077bf4ab
+    git_dirty: false
+    model_config:
+      model_size: small
+      teacher_out_channels: 384
+      padding: false
+      image_size: 256
+      penalty: none
+      lr: 0.0001
+      weight_decay: 1.0e-05
+      train_steps: 70000
+      checkpoint_every: 5000
+      seed: 0
+      weights_sha256: a16ded54719674435576aee641152616a640dfc6dc2b83115dab6e226610ae7d
+      random_init: false
+      numerics:
+        cudnn_deterministic: true
+        cudnn_benchmark: false
+        deterministic_algorithms: warn_only
+        cudnn_allow_tf32: false
+        matmul_allow_tf32: false
+        CUBLAS_WORKSPACE_CONFIG: :4096:8
+      anomalib: 2.7.0
+      torch: 2.14.0+cu130
+    model_config_sha256: 6a2b7cf6b999f4470e9ba0fbf5ac3979042356c124a7c10f3697960d690469c7
+    weights:
+      source_asset: efficientad_teacher_weights
+      filename: pretrained_teacher_small.pth
+      sha256: a16ded54719674435576aee641152616a640dfc6dc2b83115dab6e226610ae7d
+      bytes: '10779695'
+      license: Apache-2.0 (anomalib release; see external_assets.yaml)
+      description: EfficientAD-S teacher (small PDN, 384 output channels), anomalib release efficientad_pretrained_weights
+      local_path: models/pretrained/efficientad_teacher/efficientad_pretrained_weights/pretrained_teacher_small.pth
+      key: efficientad_teacher_s
+      path: /home/ml/Documents/PE - Industrrial/piad-edge-cloud/models/pretrained/efficientad_teacher/efficientad_pretrained_weights/pretrained_teacher_small.pth
+    score_direction: higher_is_anomalous
+    files:
+    - category_key: Real/IL/11Filter
+      path: models/checkpoints/20261110T132615Z_07_predict/Real__IL__11Filter.pt
+      sha256: 2a5b5e5fb0c3229a6147976caa0d60a8ad49fbed8f3bbf8d5acf3dc69162d0d3
+      bytes: 21472373
+    - category_key: Sim/CL/Parts
+      path: models/checkpoints/20261110T132615Z_07_predict/Sim__CL__Parts.pt
+      sha256: 9a8de84418689e244524bb47f264e75995f8074dcb9f4132544b32c18523e9bf
+      bytes: 21472181
+    note: EXPERIMENTAL edge model (Phase 5 pilot, 70k steps, penalty none; D57, D61). Not production-validated; known colour/lighting sensitivity
+      (D63, D65). Registered for the Phase 6 application (user decision 2026-11-12).
+    entry_sha256: 4fff4553bdf2224cc5d9fb481b6958dc1fcac15b3932761e25d004d738890338

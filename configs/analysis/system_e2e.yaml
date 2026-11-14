@@ -1,0 +1,15 @@
+# Phase 6.7 end-to-end system test with the REAL stack started by the operator tooling (scripts/demo.sh up/down =
+# piad_ec.ops): cloud PatchCore serve-v1 (30 categories resident) + backend with the EfficientAD-S pilot (EXPERIMENTAL),
+# DEMO routing, simulated actuator. Folder acquisition of data/demo/parts-line-v1 (36 copies of Sim/CL/Parts test
+# images, 12 per stored routing class) watched on the Live page in headless Chrome; history, detail, exports,
+# analytics and the offline assistant are checked against the stored records. NOT an evaluation: no labels are read.
+category_key: Sim/CL/Parts
+app_config: configs/app/default.yaml
+service_config: configs/inference_service/cloud.yaml
+stored_edge_scores: 20261110T132615Z_07_predict             # verification only (same as Phase 6.3)
+stored_cloud_scores: 20261110T172248Z_17_patchcore_variants # verification only
+tolerance: {edge_rel: 1.0e-4, cloud_rel: 1.0e-5}
+demo_root: demo
+line_folder: parts-line-v1
+session: {interval_ms: 300}
+window: [1440, 1000]
