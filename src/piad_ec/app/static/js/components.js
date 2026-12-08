@@ -1,6 +1,6 @@
 // Inspection components shared by the Live and Inspection-detail pages. Input: GET /api/v1/inspections/{id}.
 import { API } from "./api.js";
-import { badge, el, fmtMs, fmtScore, fmtTime, shortId, sourceLabel } from "./ui.js";
+import { badge, el, fmtDetail, fmtMs, fmtScore, fmtTime, humanize, shortId, sourceLabel } from "./ui.js";
 
 export function predictions(detail) {
   const p = { edge: null, cloud: null, late: [] };
@@ -87,11 +87,11 @@ export function gauges(detail) {
       { cls: "normal", from: 0, to: t.cloud_tau, w: 6, title: `accept ≤ ${fmtScore(t.cloud_tau)}` },
       { cls: "anomaly", from: t.cloud_tau, to: Infinity, w: 4, title: `reject > ${fmtScore(t.cloud_tau)}` }], "g-cloud")
     : el("div", { class: "gauge", id: "g-cloud" }, el("div", { class: "gl" }, el("span", { text: "Cloud anomaly score" }), el("b", { text: "—" })),
-      el("div", { class: "gnote", text: `Not escalated (edge ${d.route_state.replace("_", " ")}). Cloud threshold ${fmtScore(t.cloud_tau)}.` }));
+      el("div", { class: "gnote", text: `Not escalated: decided at the edge (${humanize(d.route_state)}). Cloud threshold ${fmtScore(t.cloud_tau)}.` }));
   return el("div", null,
     el("div", { class: "gauges" }, edge, cloud),
-    el("div", { class: "gnote" }, `Zones: green = confident normal (≤ ${fmtScore(t.normal_at_or_below)}), amber = uncertain → cloud, red = confident anomaly (> ${fmtScore(t.anomaly_above)}); ` +
-      `policy ${d.policy_id} (${d.policy_status}). Piecewise scale; exact values printed.`));
+    el("div", { class: "gnote" }, `Green: confident normal (≤ ${fmtScore(t.normal_at_or_below)}) · amber: uncertain, sent to PatchCore · ` +
+      `red: confident anomaly (> ${fmtScore(t.anomaly_above)}) · routing policy ${d.policy_id} (${d.policy_status}). Zones are not to scale; exact values shown.`));
 }
 
 export function timings(detail) {
@@ -122,7 +122,7 @@ export function timeline(detail) {
     el("span", { class: "t", text: `+${Math.max(0, new Date(s.utc).getTime() - t0)} ms` }),
     el("span", { class: `dot ${sev(s)}` }),
     el("span", { class: "s" }, s.step.replaceAll("_", " "),
-      s.detail ? el("small", { text: typeof s.detail === "object" ? JSON.stringify(s.detail) : String(s.detail) }) : null))));
+      s.detail ? el("small", { text: fmtDetail(s.detail) }) : null))));
 }
 
 export function thumbCard(row, isNew) {
@@ -130,6 +130,6 @@ export function thumbCard(row, isNew) {
     dataset: { item: row.item_id } },
   el("img", { src: `${API}/inspections/${row.item_id}/thumbnail`, alt: "", loading: "lazy" }),
   el("div", { class: "tb" }, badge(row.outcome), el("span", { class: "mono", text: shortId(row.item_id) }),
-    el("span", { text: row.route_state === "uncertain" ? `edge→cloud ${row.source === "cloud" ? "" : "(no verdict)"}` : "edge only" })));
+    el("span", { text: row.route_state === "uncertain" ? (row.source === "cloud" ? "edge → cloud" : "edge → cloud, no verdict") : "edge only" })));
   return a;
 }

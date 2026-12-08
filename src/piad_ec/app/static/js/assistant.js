@@ -1,5 +1,5 @@
-// Inspection assistant (Phase 6.6). Questions go to POST /api/v1/assistant/query; the backend answers from stored
-// records through read-only query functions. Every answer shows how it was produced (offline rules, or a language model
+// Inspection assistant. Questions go to POST /api/v1/assistant/query; the backend answers from stored records and the
+// active configuration through read-only query functions, with a language model when one is configured. Every answer shows how it was produced (offline rules, or a language model
 // whose numbers were checked against the retrieved facts), the time range, the query functions used and the stored
 // facts as tables. Nothing here is pre-filled: the example questions are only suggestions to ask.
 // Server text is inserted with textContent only.
@@ -51,7 +51,7 @@ function answerCard(t) {
     unavailable: ["warn", "data unavailable"], clarification: ["warn", "needs clarification"], withheld: ["bad", "language-model answer withheld"] }[a.kind] || ["", a.kind];
   const card = el("div", { class: "a-card" },
     el("div", { class: "a-meta" }, el("span", { class: `pill ${kindPill[0]}`, text: kindPill[1] }),
-      el("span", { class: "pill info", text: a.mode === "llm" ? "language model · numbers checked against stored data" : "offline rules · stored data" }),
+      el("span", { class: "pill info", text: a.mode === "llm" ? "AI model · numbers verified against stored data" : "offline rules · stored data" }),
       r.ranges && r.ranges.length ? el("span", { class: "muted small", text: `range: ${r.ranges[0].label}` }) : null),
     r.notice ? el("p", { class: "note warn small", text: r.notice }) : null,
     prose(a.text));
@@ -62,8 +62,8 @@ function answerCard(t) {
   if (links.length) card.appendChild(el("div", { class: "a-links small" }, "Links: ",
     ...links.slice(0, 12).flatMap((l, i) => [i ? " · " : "", el("a", { href: l.href.replace(/^\/app\//, ""), text: l.label, download: l.href.startsWith("/api/") ? "" : null })])));
   const notes = r.notes || [];
-  card.appendChild(el("div", { class: "a-foot small muted" },
-    `Based on ${r.basis}. Query functions: ${(r.sources || []).map((s) => s.function).join(", ") || "none"}. ` +
+  card.appendChild(el("div", { class: "a-foot small" },
+    `Source: ${r.basis}. Queries: ${(r.sources || []).map((s) => s.function.replaceAll("_", " ")).join(", ") || "none"}. ` +
     (notes.length ? notes.join(" ") : "")));
   return card;
 }
@@ -78,32 +78,36 @@ export async function mount(root) {
   const S = status.data;
   const thread = el("div", { class: "thread", id: "assistant-thread", "aria-live": "polite" });
   const input = el("textarea", { id: "assistant-input", rows: 2, maxlength: S.limits.max_question_chars,
-    placeholder: "Ask about inspections, outcomes, defect rates, sessions, latency or system status…" });
-  const send = el("button", { class: "btn primary", id: "assistant-send", text: "Ask" });
+    placeholder: "Ask about inspections, defect rates, escalations, latency, or how the system works…" });
+  const send = el("button", { class: "btn primary", id: "assistant-send", text: "Send" });
   const ctxLine = el("div", { class: "small muted", id: "assistant-context" });
-  const modeText = S.mode === "llm" ? `Language-model mode (${S.provider}, model ${S.model}). Numbers in answers are checked against the retrieved stored data.`
-    : `Offline mode: answers are produced by fixed rules from the stored data. ${S.reason ? "Language-model mode is not active: " + S.reason + "." : ""}`;
-  const examples = el("div", { class: "examples", id: "assistant-examples" }, el("span", { class: "small muted", text: "Example questions (click to ask):" }),
+  const provider = { anthropic: "Anthropic Claude", openai_compatible: "OpenAI-compatible endpoint" }[S.provider] || S.provider;
+  const modeText = S.mode === "llm"
+    ? `Powered by ${S.model} (${provider}). Answers are built from the stored inspection records and the active configuration; every number is verified against that data before it is shown.`
+    : `Offline mode: answers come from built-in rules over the stored inspection records. Add an API key to .env to enable the AI model (see README). ${S.reason ? "Not active: " + S.reason + "." : ""}`;
+  const examples = el("div", { class: "examples", id: "assistant-examples" }, el("span", { class: "small muted", text: "Try asking:" }),
     ...S.examples.map((q) => el("button", { class: "chip-btn", text: q, onclick: () => ask(q) })));
   root.replaceChildren(el("div", { class: "stack", id: "assistant" },
     el("div", { class: "card" },
-      el("div", { class: "card-h" }, el("h2", { text: "Inspection assistant" }),
-        el("span", { class: "pill " + (S.mode === "llm" ? "ok" : "info"), id: "assistant-state", text: S.mode === "llm" ? "language model" : "offline mode" })),
-      el("p", { class: "small", id: "assistant-mode", text: modeText }),
-      el("p", { class: "note small", text: `Answers are based on ${S.data_basis}. The assistant is read-only: it cannot change decisions, thresholds, routing, ` +
-        "the actuator or models, and it does not report credentials, internal addresses or file locations. Times are UTC." }),
+      el("div", { class: "assistant-hero" }, el("div", { class: "avatar" }, el("i", { class: "ico ico-spark", "aria-hidden": "true" })),
+        el("div", { class: "grow" },
+          el("div", { class: "card-h" }, el("h2", { text: "Inspection assistant" }),
+            el("span", { class: "pill " + (S.mode === "llm" ? "ok" : "info"), id: "assistant-state", text: S.mode === "llm" ? "language model" : "offline mode" })),
+          el("p", { class: "small muted", id: "assistant-mode", text: modeText }),
+          el("p", { class: "small muted", text: "Read-only: it cannot change decisions, thresholds, routing or models, and never reveals credentials or file locations. Times are UTC." }))),
       examples),
     el("div", { class: "card chat" }, thread,
-      el("div", { class: "composer" }, input, el("div", { class: "composer-actions" }, send,
-        el("button", { class: "btn", id: "assistant-new", text: "New conversation", onclick: reset }))),
+      el("div", { class: "composer" }, input, el("div", { class: "composer-actions" },
+        el("button", { class: "btn", id: "assistant-new", text: "New conversation", onclick: reset }), send)),
       ctxLine)));
 
   function renderThread() {
     thread.replaceChildren();
-    if (!st.turns.length) thread.appendChild(el("p", { class: "muted small", id: "assistant-empty", text: "No questions asked in this conversation yet." }));
+    if (!st.turns.length) thread.appendChild(el("p", { class: "muted small", id: "assistant-empty", text: "Ask a question, or pick one of the suggestions above." }));
     for (const t of st.turns) {
       thread.appendChild(el("div", { class: "q-bubble" }, el("span", { text: t.question })));
-      thread.appendChild(t.pending ? el("div", { class: "a-card loading-card", text: "Looking up the stored records…" }) : answerCard(t));
+      thread.appendChild(t.pending ? el("div", { class: "a-card loading-card" }, S.mode === "llm" ? "Thinking and checking the stored records" : "Looking up the stored records",
+        el("span", { class: "dots", "aria-hidden": "true" }, el("i"), el("i"), el("i"))) : answerCard(t));
     }
     const last = [...st.turns].reverse().find((t) => t.response);
     const c = last && last.response.context;
@@ -122,7 +126,7 @@ export async function mount(root) {
     const r = await api.post("/assistant/query", { question: q, ...(st.conversationId ? { conversation_id: st.conversationId } : {}) });
     turn.pending = false;
     if (r.ok) { turn.response = r.data; st.conversationId = r.data.conversation_id; }
-    else turn.error = r.status === 0 ? "The backend is not reachable. Try again when it is back." : api.errText(r);
+    else turn.error = r.status === 0 ? "The backend is not reachable. Try again in a moment." : `The assistant could not answer: ${api.errText(r)}`;
     send.disabled = false; input.disabled = false; input.focus();
     save(st); renderThread();
   }

@@ -136,6 +136,10 @@ class Tools:
                   {"session_id": {"type": "string", "description": "id, unique prefix, or 'latest'"}}, self.session_summary)
         self._add("system_status", "Current system status: readiness, edge and cloud model availability, routing policies, "
                   "active acquisition session.", {}, self.system_status)
+        self._add("project_overview", "What this application is and how it works, from its active configuration: architecture "
+                  "(edge EfficientAD-S in the backend, cloud PatchCore service), inspected categories, routing rules with the "
+                  "active thresholds, decision deadline and cloud wait, outcomes and actuator, image sources and known limits.",
+                  {}, self.project_overview)
         self._add("explain_terms", "Definitions of outcomes, routing states, metrics and system terms used by this application.",
                   {"terms": {"type": "array", "items": {"type": "string"}}}, self.explain_terms)
 
@@ -467,6 +471,48 @@ class Tools:
                                         "active_session": None if not act else {"source_type": act.spec.source_type, "state": act.state}},
                 "facts": [{"title": "System status (now)", "columns": ["item", "value"], "rows": rows}],
                 "notes": ["Service addresses, file locations and credentials are not reported."]}
+
+    def project_overview(self) -> dict:
+        """Project context for questions about the system itself. Everything comes from the running configuration and
+        model registry (no stored inspection data is needed)."""
+        cfg, pl = self.ctx.cfg, self.ctx.cfg.pipeline
+        cats = []
+        for k, pol in self.ctx.policies.items():
+            t = pol.thresholds()
+            cats.append({"category": k, "edge_model": self.ctx.edge_models.get(k, {}).get("registry_id"),
+                         "edge_status": self.ctx.edge_models.get(k, {}).get("status"),
+                         "cloud_model": self.ctx.cloud_models.get(k, {}).get("registry_id"), "policy": pol.policy_id,
+                         "policy_status": pol.status, "edge_normal_at_or_below": round(t["normal_at_or_below"], 4),
+                         "edge_anomaly_above": round(t["anomaly_above"], 4), "cloud_reject_above": round(t["cloud_tau"], 4)})
+        deadline = None if pl.deadline_ms is None else int(pl.deadline_ms)
+        wait = None if pl.cloud_timeout_ms is None else int(pl.cloud_timeout_ms)
+        rows = [
+            ["application", "PIAD Inspect: automated visual inspection of industrial parts with an edge-cloud model cascade "
+                            "(research prototype)"],
+            ["dataset", "PIAD (Pose and Illumination agnostic Anomaly Detection, CVPR 2025): real and simulated industrial parts"],
+            ["edge model", "EfficientAD-S (student-teacher anomaly detector) inside the backend; scores every image and draws a "
+                           "heatmap; EXPERIMENTAL pilot"],
+            ["cloud model", "PatchCore (Wide-ResNet-50-2 patch features compared with a memory bank of normal patches) in a "
+                            "separate inference service; consulted only for uncertain images"],
+            ["edge compute device", str(cfg.edge.device or "default")],
+            ["routing", "edge score at or below the normal threshold: ACCEPT; above the anomaly threshold: REJECT; in between: "
+                        "uncertain, sent to PatchCore, whose score decides (above the cloud threshold: REJECT, else ACCEPT)"],
+            ["no cloud verdict in time", "the uncertain image is held for REVIEW by a person (never guessed)"],
+            ["no valid model score", "SYSTEM_FAILURE; actuator command SAFE_HOLD"],
+            ["decision deadline", f"{deadline} ms from image capture" if deadline is not None else "none"],
+            ["maximum PatchCore wait", f"{wait} ms" if wait is not None else "none"],
+            ["actuator", "simulated reject gate: commands PASS, REJECT, HOLD_FOR_REVIEW, SAFE_HOLD are recorded, no device moves"],
+            ["image sources", "folder replay, single-image upload, browser camera, device camera"],
+            *[[f"category {c['category']}", f"edge {c['edge_model']} ({c['edge_status']}), cloud {c['cloud_model']}; "
+                                           f"policy {c['policy']} ({c['policy_status']}): normal <= {c['edge_normal_at_or_below']}, "
+                                           f"anomaly > {c['edge_anomaly_above']}, cloud reject > {c['cloud_reject_above']}"] for c in cats],
+            ["known limits", "the edge model is an experimental pilot and sensitive to lighting; routing thresholds are a DEMO "
+                             "policy derived from validation images; photos of other objects are outside the training data"],
+        ]
+        return {"range": None, "data": {"categories": cats, "deadline_ms": deadline, "cloud_timeout_ms": wait,
+                                        "edge_device": cfg.edge.device},
+                "facts": [{"title": "PIAD Inspect: how it works (active configuration)", "columns": ["item", "value"], "rows": rows}],
+                "notes": ["Taken from the running configuration and model registry."]}
 
     def explain_terms(self, terms: list | None = None) -> dict:
         keys = list(GLOSSARY)

@@ -10,12 +10,12 @@ const MIME = ["image/png", "image/jpeg", ""];        // "" = browser could not t
 
 function build() {                                  // DOM built with el(): no HTML strings
   return [
-    el("div", { class: "card-h" }, el("h2", { text: "Upload image" }), el("span", { class: "sub", text: "one image · same pipeline as folder replay" })),
-    el("p", { class: "hint", text: "A PNG or JPEG file from this computer (for example a phone photo copied to the PC). It is inspected by the "
-      + "real models and stored in the inspection history (source \"API upload\"). Photos of objects other than the trained PIAD "
-      + "categories are out of distribution: the result shows the pipeline working, not a trustworthy quality verdict." }),
+    el("div", { class: "card-h" }, el("h2", { text: "Upload image" }), el("span", { class: "sub", text: "PNG or JPEG · full edge-cloud pipeline" })),
+    el("p", { class: "hint", text: "Inspect a single photo, for example one taken with a phone. It is scored by the real models, escalated to "
+      + "PatchCore when uncertain, and saved to the inspection history. Objects other than the trained PIAD parts are out of "
+      + "distribution: the result demonstrates the pipeline, not a reliable quality verdict." }),
     el("div", { class: "row" },
-      el("label", { class: "field" }, "Image file", el("input", { id: "up-file", type: "file", accept: ".png,.jpg,.jpeg,image/png,image/jpeg" })),
+      el("label", { class: "field wide" }, "Image file", el("input", { id: "up-file", type: "file", accept: ".png,.jpg,.jpeg,image/png,image/jpeg" })),
       el("label", { class: "field" }, "Category", el("select", { id: "up-category" }))),
     el("div", { class: "actions" }, el("button", { class: "btn primary", id: "up-submit", text: "Upload image" })),
     el("div", { class: "message", id: "up-message", role: "status" }),
@@ -53,7 +53,7 @@ export async function mountUpload(card, { onResult }) {
     if (problem) { say(problem, "error"); return; }
     const btn = $("up-submit");
     btn.disabled = true;
-    say(`inspecting ${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB) …`);
+    say(`Inspecting ${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB)…`);
     try {
       const r = await api.request("POST", "/inspections" + api.qs({ category: sel.value, filename: file.name }), { raw: file });
       if (!r.ok) { say(`not inspected: ${api.errText(r)}`, "error"); return; }

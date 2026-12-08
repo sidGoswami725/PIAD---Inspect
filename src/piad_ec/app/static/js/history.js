@@ -57,7 +57,7 @@ export async function mount(root, app) {
     st.shown = new Set(items.map((x) => x.item_id));
     count.textContent = total ? `${fmtNum(total)} matching · showing ${st.offset + 1}–${st.offset + items.length}` : "0 matching";
     if (!items.length) {
-      tbody.replaceChildren(el("tr", null, el("td", { colspan: 10 }, empty("No inspections match", "Change or reset the filters. History only lists inspections stored in the database."))));
+      tbody.replaceChildren(el("tr", null, el("td", { colspan: 10 }, empty("No inspections match", "Change or reset the filters to see more results."))));
     } else {
       tbody.replaceChildren(...items.map((x) => {
         const tr = el("tr", { class: "link", dataset: { item: x.item_id }, tabindex: 0, title: x.item_id },
@@ -102,7 +102,7 @@ export async function mount(root, app) {
     app.on("inspection", (row) => {
       if (st.shown.has(row.item_id)) return;
       st.fresh += 1;
-      newbar.replaceChildren(el("span", { text: `${st.fresh} new inspection${st.fresh > 1 ? "s" : ""} recorded since this list was loaded (filters not yet applied to them).` }),
+      newbar.replaceChildren(el("span", { text: `${st.fresh} new inspection${st.fresh > 1 ? "s" : ""} since this list was loaded.` }),
         el("button", { class: "btn sm", id: "hist-refresh", text: "Refresh", onclick: () => { st.offset = 0; syncUrl(); } }));
       newbar.classList.remove("hidden");
     }),

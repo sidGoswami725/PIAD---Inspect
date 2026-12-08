@@ -22,7 +22,7 @@ contains `scripts\` and `docs\`), unless a line says otherwise.
 2. [Python installation](#2-python-installation)
 3. [Virtual environment creation](#3-virtual-environment-creation)
 4. [Dependency installation](#4-dependency-installation)
-5. [Model bundle import](#5-model-bundle-import)
+5. [Model files](#5-model-files)
 6. [Dataset configuration](#6-dataset-configuration)
 7. [Demo image restoration](#7-demo-image-restoration)
 8. [Application startup](#8-application-startup)
@@ -30,7 +30,7 @@ contains `scripts\` and `docs\`), unless a line says otherwise.
 10. [Folder replay](#10-folder-replay)
 11. [Single-image upload (phone photo)](#11-single-image-upload-phone-photo)
 12. [Browser camera use](#12-browser-camera-use)
-13. [Offline assistant](#13-offline-assistant)
+13. [AI assistant](#13-ai-assistant)
 14. [Application shutdown](#14-application-shutdown)
 15. [Troubleshooting](#15-troubleshooting)
 16. [CPU performance and what it means](#16-cpu-performance-and-what-it-means)
@@ -47,19 +47,16 @@ contains `scripts\` and `docs\`), unless a line says otherwise.
 | Disk | About 2 GB for the Python environment, 3.2 GB for the model files, plus the dataset (1.5 GB, already on the PC) |
 | Python | **3.10.11** (section 2). Python 3.11 or MSYS2/Cygwin Python cannot be used. |
 | Browser | Chrome or Edge (for the dashboard) |
-| Files | The three transferred folders side by side, for example: |
+| Files | The application folder and the dataset side by side, for example: |
 
 ```
 PE - 7th Sem\
-├── industrial-visual-inspection-release\      <- this folder (the application)
-├── industrial-visual-inspection-models\
-│   └── industrial-visual-inspection-models\   <- the model bundle (models\checkpoints, models\pretrained)
+├── industrial-visual-inspection-release\      <- this folder (the application; model files in models\)
 └── PIAD_dataset\
     └── PIAD_dataset\                          <- the dataset root (contains Real and Sim)
 ```
 
-The scripts find the model bundle and the dataset in this layout by themselves. Other locations work too (sections 5
-and 6).
+The scripts find the dataset in this layout by themselves; another location is set in `.env` (section 6).
 
 **Running scripts.** Windows may refuse to run PowerShell scripts (`running scripts is disabled on this system`). Every
 command below therefore uses `powershell -ExecutionPolicy Bypass -File ...`, which allows the one script for that one
@@ -118,6 +115,7 @@ What it does, step by step (the same commands can be run by hand):
 .\.venv\Scripts\python.exe -m pip install -r requirements.lock.txt
 .\.venv\Scripts\python.exe -m pip install -c requirements.lock.txt -r requirements-windows-models.lock.txt
 .\.venv\Scripts\python.exe -m pip install --require-hashes --no-deps -r requirements-windows-service.lock.txt
+.\.venv\Scripts\python.exe -m pip install --require-hashes --no-deps -r requirements-windows-assistant.lock.txt
 .\.venv\Scripts\python.exe -m pip install -e . --no-deps
 .\.venv\Scripts\python.exe -m pip check
 ```
@@ -127,6 +125,7 @@ What it does, step by step (the same commands can be run by hand):
 | `requirements.lock.txt` | numpy, Pillow, SciPy, scikit-learn, PyYAML, pytest (same file as on Linux) |
 | `requirements-windows-models.lock.txt` | **CPU-only** PyTorch `2.14.0+cpu` and torchvision `0.29.0+cpu` (about 1 GB download), anomalib 2.7.0, timm, OpenCV, ... Same versions as the Linux file `requirements-models.lock.txt`, without the CUDA packages (`nvidia-*`, `cuda-*`, `triton`), plus `colorama` (a Windows-only dependency). |
 | `requirements-windows-service.lock.txt` | FastAPI, Uvicorn, Pydantic: same versions as `requirements-service.lock.txt`, hash-checked; only the `pydantic_core` hash differs (Windows wheel). |
+| `requirements-windows-assistant.lock.txt` | the Anthropic SDK for the AI assistant's language model (same versions as `requirements-assistant.lock.txt`; Windows wheel hash for `jiter`) |
 
 **Do not** install `requirements-models.lock.txt` or `requirements-service.lock.txt` on Windows: they are the Linux/CUDA
 files. The optional Qwen language model and its packages (`requirements-llm.lock.txt`) are not installed.
@@ -139,19 +138,22 @@ Check PyTorch:
 
 Expected: `2.14.0+cpu False`.
 
-## 5. Model bundle import
+## 5. Model files
 
-The installer does this step. By hand:
+The 34 model files (32 trained checkpoints and 2 pretrained networks, 3.0 GB) live in `models\` of this folder. They
+are **not in the Git repository** (too large); keep a backup copy of `models\`. The application checks every file
+against `models\MODEL_FILES.sha256` when it starts.
+
+On a new PC, copy them in from a model bundle (a folder that contains `models\checkpoints` and `models\pretrained`,
+for example your backup):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\import_models_windows.ps1
+powershell -ExecutionPolicy Bypass -File scripts\import_models_windows.ps1 -Bundle "D:\path	oundle"
 ```
 
-- It finds the bundle at `..\industrial-visual-inspection-models\industrial-visual-inspection-models`. Elsewhere:
-  add `-Bundle "D:\path\to\bundle"` (the folder that contains `models\checkpoints`).
-- It **copies** the 34 files listed in `models\MODEL_FILES.sha256` into `models\` (3.2 GB), checks every SHA-256 and
-  marks the 32 trained checkpoints **read-only** (the application refuses writable checkpoints). The bundle itself is
-  only read; nothing in it is changed.
+- It **copies** the files listed in `models\MODEL_FILES.sha256`, checks every SHA-256 and marks the 32 trained
+  checkpoints **read-only** (the application refuses writable checkpoints). The bundle is only read.
+- When all files are already installed and correct (as on this PC), no bundle is needed and nothing is copied.
 - Expected last line: `OK: all 34 model files present and verified; checkpoints are read-only.`
 
 Check the installed files at any time (copies nothing):
@@ -316,18 +318,37 @@ Windows verification (section 17).
 The **Device camera** source (a camera opened by the backend through OpenCV) accepts a device index (`0`, `1`, ...) on
 Windows; the device list on the Live page is empty on Windows (enumeration is implemented for Linux only).
 
-## 13. Offline assistant
+## 13. AI assistant
 
-Open **Assistant**, type a question, click **Ask**, for example:
+Open **AI assistant**, type a question (or click a suggestion) and press **Send**, for example:
 
+- `How does the edge-cloud inspection work?`
 - `How many inspections were performed today?`
-- `How many were held for review?`
-- `Show the latest rejected inspections`
+- `How many inspections were escalated to PatchCore today?`
+- `Show recent REVIEW and SYSTEM_FAILURE inspections`
 
-The assistant runs in **offline mode**: fixed rules over the stored records, no language model, no internet. Under
-each answer you see the stored facts it used. The optional Qwen3-4B model is not installed on Windows (it needs a large
-GPU); the summary line `Assistant: offline mode (no API credentials ...)` is expected. More:
-[GENAI_GUIDE.md](GENAI_GUIDE.md#5-questions-you-can-ask).
+The assistant answers from the stored inspection records and the active configuration, through read-only query
+functions; under each answer you see the stored facts it used. Two modes:
+
+- **Language model** (when an API key is configured): Claude chooses the query functions and writes the answer. Every
+  number in its answer is checked against the retrieved data; an answer with an unverifiable number is withheld and the
+  data is shown instead.
+- **Offline** (no key, no internet, or the model fails): built-in rules write the answer from the same data. If the
+  model was configured but failed, a notice under the answer says so.
+
+**Enable the language model** (needs internet and an Anthropic API key from console.anthropic.com):
+
+```powershell
+Copy-Item .env.example .env      # once
+notepad .env                     # set: ANTHROPIC_API_KEY=sk-ant-...
+```
+
+Then stop and start the application. The start summary shows `Assistant: llm mode - ...` and the page header shows
+`language model`; without a key it shows `offline mode` with the reason. The model defaults to `claude-opus-5-5`; set
+`PIAD_ASSISTANT_MODEL=claude-sonnet-5-5` (or `claude-haiku-5-5`) in `.env` for faster answers. Any OpenAI-compatible
+endpoint also works (`PIAD_ASSISTANT_PROVIDER=openai_compatible`, `PIAD_ASSISTANT_BASE_URL`, `PIAD_ASSISTANT_MODEL`,
+`PIAD_ASSISTANT_API_KEY`; see `.env.example`). The key stays in `.env` (git-ignored) and the server environment; it is
+never shown or logged. More: [GENAI_GUIDE.md](GENAI_GUIDE.md#5-questions-you-can-ask).
 
 ## 14. Application shutdown
 
@@ -351,7 +372,7 @@ actuator command, the database is closed. Then it stops the cloud service. A cle
 | pip: `No matching distribution found for torch==2.14.0+cpu` | No internet, or a proxy blocks download.pytorch.org | Connect and run the installer again |
 | `check`: `[FAIL] lock ...: ... differ` | Packages changed by hand | Run the installer again (it reinstalls the pinned versions) |
 | `check`: `[FAIL] model registry and checkpoints: ... writable` | A checkpoint lost its read-only flag | `powershell -ExecutionPolicy Bypass -File scripts\import_models_windows.ps1` |
-| `check`: `[FAIL] model registry and checkpoints: ... SHA-256 changed / missing` | Damaged or missing model file | Same command; it copies the file again from the bundle |
+| `check`: `[FAIL] model registry and checkpoints: ... SHA-256 changed / missing` | Damaged or missing model file | `scripts\import_models_windows.ps1 -Bundle <your backup of models>` |
 | `check`: `[FAIL] folder root 'piad' (PIAD dataset): not found` | Dataset not found | Section 6 (`$env:PIAD_DATASET_ROOT`) |
 | `check`: `[FAIL] demo folder ...` | Demo images missing | Section 7 |
 | `check`: `[WARN] free memory (RAM)` | Less free RAM than the stack needs | Close browser tabs, editors and other large programs; then start |

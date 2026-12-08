@@ -8,7 +8,7 @@ const ui = { source: "folder", root: null, path: "", types: null, view: null, on
 const cam = { stream: null, timer: null, uploading: false, skipped: 0, sent: 0, errors: 0, seq: 0, sessionId: null };
 
 const TEMPLATE = `
-<div class="card-h"><h2>Source</h2><span class="sub">one active source at a time</span></div>
+<div class="card-h"><h2>Image source</h2><span class="sub">one active source at a time</span></div>
 <div class="tabs" role="tablist">
   <button role="tab" class="tab active" data-source="folder" id="tab-folder">Folder replay</button>
   <button role="tab" class="tab" data-source="device_camera" id="tab-device_camera">Device camera</button>
@@ -16,7 +16,7 @@ const TEMPLATE = `
 </div>
 <label class="field">Category<select id="category"></select></label>
 <div class="pane" data-pane="folder" id="pane-folder">
-  <p class="hint">Images of a folder on the <b>workstation</b>, inside an allowed root. Deterministic order; a full queue pauses reading (nothing is dropped).</p>
+  <p class="hint">Replays the images of a folder in a fixed order. When the queue is full, reading pauses, so no image is skipped.</p>
   <div class="row"><label class="field">Root<select id="folder-root"></select></label></div>
   <div class="folder"><div class="crumbs" id="folder-crumbs"></div><ul class="dirs" id="folder-dirs"></ul><div class="dirinfo" id="folder-info"></div></div>
   <div class="row">
@@ -32,16 +32,16 @@ const TEMPLATE = `
   </div>
 </div>
 <div class="pane hidden" data-pane="device_camera" id="pane-device_camera">
-  <p class="hint">A camera attached to the machine running the <b>backend</b> (OpenCV / V4L2). Not verified on physical hardware. A full queue drops the oldest frame (counted).</p>
+  <p class="hint">A camera connected to the computer that runs the backend, chosen by index. If inspection falls behind, the oldest waiting frame is dropped and counted. Not yet validated with physical cameras.</p>
   <div class="devlist" id="device-list">…</div>
   <div class="row">
-    <label class="field">Device<input id="device-id" type="text" value="0" placeholder="0 or /dev/video0"></label>
+    <label class="field">Device<input id="device-id" type="text" value="0" placeholder="camera index, e.g. 0"></label>
     <label class="field narrow">Interval ms<input id="device-interval" type="number" min="50" step="50" value="1000"></label>
     <label class="field narrow">Queue<input id="device-queue" type="number" min="1" value="4"></label>
   </div>
 </div>
 <div class="pane hidden" data-pane="browser_camera" id="pane-browser_camera">
-  <p class="hint">The camera of <b>this computer</b> (laptop camera, or a USB webcam plugged into it); frames are sent to the workstation. Not verified on physical hardware.</p>
+  <p class="hint">Uses <b>this computer's webcam</b> through the browser; frames are sent to the backend for inspection. Not yet validated with physical cameras.</p>
   <div class="notice hidden" id="secure-notice"></div>
   <div class="row"><button class="btn" id="cam-enable">Enable camera</button><label class="field">Camera<select id="cam-device" disabled></select></label></div>
   <div class="row">
@@ -50,7 +50,7 @@ const TEMPLATE = `
     <label class="field narrow">Queue<input id="cam-queue" type="number" min="1" value="4"></label>
   </div>
   <div class="preview-wrap"><video id="cam-video" autoplay muted playsinline></video><div class="preview-label" id="cam-status">camera off</div></div>
-  <p class="hint ood">Scenes other than the trained PIAD objects are out of distribution for the models: camera mode demonstrates the acquisition path, not inspection quality.</p>
+  <p class="hint ood">The models were trained on PIAD parts only. Other scenes are out of distribution: camera mode demonstrates the acquisition path, not inspection quality.</p>
 </div>
 <div class="actions">
   <button class="btn primary" id="btn-start">Start session</button>
@@ -100,6 +100,14 @@ export async function mountControls(card, { onView }) {
   $("device-id").value = d.device; $("device-interval").value = d.interval_ms; $("device-queue").value = d.queue_capacity;
   const b = byType.browser_camera.defaults;
   $("cam-interval").value = b.interval_ms; $("cam-width").value = b.max_width; $("cam-queue").value = b.queue_capacity;
+  // A deployment whose decision deadline is longer than 1 s (the Windows CPU timing) needs seconds per image: pre-fill a
+  // matching interval so images do not queue up behind each other. Only the form default; it can be changed.
+  const sys = await api.get("/system/status");
+  const deadline = sys.ok && sys.data.pipeline ? sys.data.pipeline.deadline_ms : null;
+  if (deadline && deadline > 1000) {
+    $("folder-interval").value = Math.max(Number(f.interval_ms) || 0, 3000);
+    $("cam-interval").value = Math.max(Number(b.interval_ms) || 0, 3000);
+  }
   for (const [k, t] of [["device_camera", byType.device_camera], ["browser_camera", byType.browser_camera]]) {
     if (!t.enabled) { $("tab-" + k).disabled = true; $("tab-" + k).dataset.locked = "1"; }
   }
@@ -137,11 +145,11 @@ async function browse() {
     crumbs.append(el("span", { text: "/" }), el("a", { text: p, onclick: () => { ui.path = target; browse(); } }));
   });
   for (const name of r.data.folders) {
-    dirs.appendChild(el("li", null, el("a", { text: "📁 " + name, title: name,
-      onclick: () => { ui.path = (ui.path ? ui.path + "/" : "") + name; browse(); } })));
+    dirs.appendChild(el("li", null, el("a", { title: name,
+      onclick: () => { ui.path = (ui.path ? ui.path + "/" : "") + name; browse(); } }, el("i", { class: "ico ico-folder", "aria-hidden": "true" }), name)));
   }
-  info.textContent = `${r.data.images} image(s) in this folder` + (r.data.other_files ? `, ${r.data.other_files} other file(s) (ignored)` : "") +
-    (r.data.images ? " · selected for replay" : " · choose a folder that contains images");
+  info.textContent = `${r.data.images} image(s) in this folder` + (r.data.other_files ? `, ${r.data.other_files} other file(s) ignored` : "") +
+    (r.data.images ? " · selected for replay" : " · open a folder that contains images");
 }
 
 // ------------------------------------------------------------------ device camera (backend machine)
@@ -163,8 +171,9 @@ async function loadDevices() {
 function secureContextCheck() {
   const n = $("secure-notice");
   if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    n.textContent = "This page is not a secure context, so the browser does not allow camera access. Open it as " +
-      "https://… or as http://localhost:8000 through an SSH tunnel (ssh -N -L 8000:127.0.0.1:8000 user@workstation).";
+    n.textContent = "This page is not a secure context, so the browser blocks camera access. On this computer open " +
+      "http://127.0.0.1:8000/app/ (or http://localhost:8000/app/); from another computer use an SSH tunnel " +
+      "(ssh -N -L 8000:127.0.0.1:8000 user@host) and open http://localhost:8000/app/.";
     n.classList.remove("hidden");
     $("cam-enable").disabled = true;
     return false;
@@ -294,7 +303,7 @@ async function startSession() {
     config = { interval_ms: num("cam-interval"), queue_capacity: num("cam-queue"), device_label: t.label || null,
                width: s.width || null, height: s.height || null };
   }
-  message("starting…");
+  message("Starting…");
   const r = await api.post("/sessions", { source_type: ui.source, category, config, start: true });
   if (!r.ok) {
     message("Could not start: " + api.errText(r), "error");

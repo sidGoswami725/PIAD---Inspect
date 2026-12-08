@@ -1,7 +1,7 @@
 // System health: /health/ready, /system/status (pipeline, models, acquisition, GPU, errors), /models, /stats/latency.
 // GPU figures are shown only as reported (nvidia-smi on the backend machine, torch allocators); otherwise "unavailable".
 import * as api from "./api.js";
-import { el, empty, fmtMs, fmtNum, fmtTime, poll, throttle } from "./ui.js";
+import { el, empty, fmtDetail, fmtMs, fmtNum, fmtTime, humanize, poll, throttle } from "./ui.js";
 
 const card = (title, sub, ...body) => el("div", { class: "card" }, el("div", { class: "card-h" }, el("h2", { text: title }), sub ? el("span", { class: "sub", text: sub }) : null), ...body);
 const kv = (id, pairs) => el("dl", { class: "kv", id }, ...pairs.flatMap(([k, v]) => [el("dt", { text: k }), v instanceof Node ? el("dd", null, v) : el("dd", { text: v ?? "—" })]));
@@ -48,7 +48,7 @@ export async function mount(root, app) {
     el("div", { class: "table-wrap" }, el("table", { class: "tbl", id: "sys-edge" }, el("thead", null, el("tr", null,
       ...["Category", "Registry id", "Status", "Loaded", "Device", "Error"].map((h) => el("th", { text: h })))), el("tbody", null, ...edgeRows))));
     const c = s.cloud, cs = c.service_status || {};
-    const cloud = card("Cloud PatchCore service", "separate process; URL kept server-side",
+    const cloud = card("Cloud PatchCore service", "separate inference service",
       kv("sys-cloud", [
         ["Reachable", pill(c.reachable, "reachable", "unreachable")],
         ["Health status", c.status || (c.error ? c.error : "—")],
@@ -66,12 +66,12 @@ export async function mount(root, app) {
     const q = act ? act.queue : null;
     const acq = card("Acquisition", "active image source",
       act ? kv("sys-acq", [
-        ["Source", `${act.source_type} · ${act.category_key}`], ["Session", el("span", null, el("span", { class: `state ${act.state}`, text: act.state }), ` ${act.session_id.slice(0, 8)}`)],
+        ["Source", `${humanize(act.source_type)} · ${act.category_key}`], ["Session", el("span", null, el("span", { class: `state ${act.state}`, text: act.state }), ` ${act.session_id.slice(0, 8)}`)],
         ["Queue", q ? el("div", null, `${q.depth} / ${q.capacity} (${q.policy}) · high-water ${q.high_water}`, meter(q.depth / q.capacity, q.depth >= q.capacity ? "bad" : "")) : "not started"],
         ["Frames", cnt ? `captured ${fmtNum(cnt.captured)} · submitted ${fmtNum(cnt.submitted)} · processed ${fmtNum(cnt.processed)} · dropped ${fmtNum(cnt.dropped)} · failed ${fmtNum(sess.failed)}` : "—"],
         ["Workers busy", `${act.busy_workers} / ${a.inspection_workers}`],
       ]) : el("div", { id: "sys-acq" }, el("p", { class: "muted", text: "No active source." }),
-        a.last_session ? kv("sys-acq-last", [["Last session", `${a.last_session.source_type} · ${a.last_session.state} (${a.last_session.end_reason || "—"})`]]) : null),
+        a.last_session ? kv("sys-acq-last", [["Last session", `${humanize(a.last_session.source_type)} · ${a.last_session.state} (${humanize(a.last_session.end_reason) || "—"})`]]) : null),
       a.interrupted_at_startup && a.interrupted_at_startup.length ? el("p", { class: "note warn small", text: `${a.interrupted_at_startup.length} session(s) were left active by a previous backend process and marked interrupted.` }) : null);
     // GPU
     const g = s.gpu || {}, dev = g.backend_process && g.backend_process.devices, proc = g.backend_process && g.backend_process.process,
@@ -83,12 +83,14 @@ export async function mount(root, app) {
         gpuRows.push(["Memory (whole device)", x.memory_total_mib ? el("div", null, `${fmtNum(x.memory_used_mib)} / ${fmtNum(x.memory_total_mib)} MiB`, meter(x.memory_used_mib / x.memory_total_mib)) : unavailable()]);
         gpuRows.push(["Utilisation / temperature", `${x.utilization_pct ?? "—"} % / ${x.temperature_c ?? "—"} °C`]);
       }
-    } else gpuRows.push(["Device", unavailable(dev && dev.error)]);
-    gpuRows.push(["Backend process", proc && proc.available ? `${fmtNum(proc.memory_used_mib)} MiB (nvidia-smi)` : unavailable(proc && proc.error)]);
-    gpuRows.push(["Backend torch allocator", tb && tb.available ? `allocated ${fmtNum(tb.allocated_mib)} MiB · reserved ${fmtNum(tb.reserved_mib)} MiB` : unavailable(tb && tb.error)]);
-    gpuRows.push(["Cloud service torch allocator", tc && tc.available ? `allocated ${fmtNum(tc.allocated_mb)} MiB · reserved ${fmtNum(tc.reserved_mb)} MiB` : unavailable(tc && tc.error)]);
-    const gpu = card("GPU", "as reported; nothing estimated", kv("sys-gpu", gpuRows),
-      el("p", { class: "note small", text: "Device figures come from nvidia-smi on the backend machine; per-process allocator figures from each process's torch. The cloud service shares the workstation GPU." }));
+    } else gpuRows.push(["Inference device", "CPU (GPU metrics unavailable: no NVIDIA GPU in use)"]);
+    if (dev && dev.available) {
+      gpuRows.push(["Backend process", proc && proc.available ? `${fmtNum(proc.memory_used_mib)} MiB (nvidia-smi)` : unavailable(proc && proc.error)]);
+      gpuRows.push(["Backend torch allocator", tb && tb.available ? `allocated ${fmtNum(tb.allocated_mib)} MiB · reserved ${fmtNum(tb.reserved_mib)} MiB` : unavailable(tb && tb.error)]);
+      gpuRows.push(["Cloud service torch allocator", tc && tc.available ? `allocated ${fmtNum(tc.allocated_mb)} MiB · reserved ${fmtNum(tc.reserved_mb)} MiB` : unavailable(tc && tc.error)]);
+    }
+    const gpu = card("Compute", dev && dev.available ? "GPU, as reported by nvidia-smi and torch" : "models run on the CPU", kv("sys-gpu", gpuRows),
+      dev && dev.available ? el("p", { class: "note small", text: "Device figures come from nvidia-smi; per-process figures from each process's torch allocator. The cloud service shares the same GPU." }) : null);
     // latency
     const p = (d) => (d && d.n ? `${fmtMs(d.p50)} / ${fmtMs(d.p90)}` : "—");
     const latency = l ? card("Latency (measured, median / p90)", "all recorded inspections", kv("sys-latency", [
@@ -99,13 +101,13 @@ export async function mount(root, app) {
     // errors
     const errs = s.recent_errors || [];
     const errors = el("div", { class: "card", id: "sys-errors" }, el("div", { class: "card-h" }, el("h2", { text: "Recent operational errors" }),
-      el("span", { class: "sub", text: "cloud/edge failures, invalid outputs, backlog, actuation" })),
+      el("span", { class: "sub", text: "model failures, invalid outputs, cloud backlog, actuation" })),
     errs.length ? el("ul", { class: "errlist" }, ...errs.map((e) => el("li", null,
-      el("span", null, el("span", { class: "k", text: e.kind }), el("div", { class: "muted small", text: `${fmtTime(e.utc)} UTC` })),
-      el("span", null, e.item_id ? el("a", { href: `#/inspection/${e.item_id}`, text: e.item_id.slice(0, 8) }) : null, " ",
-        el("span", { class: "mono", text: JSON.stringify(e.detail).slice(0, 220) })))))
+      el("span", null, el("span", { class: "k", text: humanize(e.kind) }), el("div", { class: "muted small", text: `${fmtTime(e.utc)} UTC` })),
+      el("span", null, e.item_id ? el("a", { href: `#/inspection/${e.item_id}`, class: "mono", text: e.item_id.slice(0, 8) }) : null, " ",
+        el("span", { class: "muted", text: fmtDetail(e.detail).slice(0, 260) })))))
       : el("p", { class: "muted", text: "No operational errors recorded." }));
-    const policy = m ? el("div", { class: "card" }, el("h2", { class: "section-title", text: "Routing policy" }),
+    const policy = m ? el("div", { class: "card" }, el("div", { class: "card-h" }, el("h2", { text: "Routing policy" }), el("span", { class: "sub", text: "demo thresholds" })),
       ...m.routing.map((r) => kv(`sys-policy-${r.category_key}`, [["Category", r.category_key], ["Policy", `${r.policy_id} (${r.status})`],
         ["Thresholds", `normal ≤ ${r.thresholds.normal_at_or_below.toFixed(4)} · anomaly > ${r.thresholds.anomaly_above.toFixed(4)} · cloud reject > ${r.thresholds.cloud_tau.toFixed(4)}`],
         ["Note", r.label]]))) : null;
