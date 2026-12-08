@@ -15,6 +15,28 @@ $ErrorActionPreference = "Stop"
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $VenvPython = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
 
+# Optional settings and secrets from <release>\.env (KEY=VALUE lines; # comments). The file is git-ignored and its values
+# are never printed. A variable already set in this PowerShell session wins over the file. Template: .env.example.
+$EnvFile = Join-Path $ProjectRoot ".env"
+if (Test-Path -LiteralPath $EnvFile) {
+    foreach ($line in Get-Content -LiteralPath $EnvFile -Encoding UTF8) {
+        $t = $line.Trim()
+        if (-not $t -or $t.StartsWith("#")) { continue }
+        $i = $t.IndexOf("=")
+        if ($i -lt 1) { continue }
+        $k = $t.Substring(0, $i).Trim()
+        $v = $t.Substring($i + 1).Trim()
+        if ($v.Length -ge 2 -and (($v[0] -eq '"' -and $v[-1] -eq '"') -or ($v[0] -eq "'" -and $v[-1] -eq "'"))) { $v = $v.Substring(1, $v.Length - 2) }
+        else { $v = ($v -replace '\s+#.*$', '').Trim() }       # unquoted value: drop an inline "# comment"
+        if ($k -notmatch '^[A-Za-z_][A-Za-z0-9_]*$' -or -not $v) { continue }
+        if (-not [Environment]::GetEnvironmentVariable($k, "Process")) { Set-Item -LiteralPath "Env:$k" -Value $v }
+    }
+}
+# Language-model assistant: with an Anthropic API key and no model chosen, use the latest Claude model.
+if ($env:ANTHROPIC_API_KEY -and -not $env:PIAD_ASSISTANT_MODEL -and (-not $env:PIAD_ASSISTANT_PROVIDER -or $env:PIAD_ASSISTANT_PROVIDER -eq "anthropic")) {
+    $env:PIAD_ASSISTANT_MODEL = "claude-opus-5-5"
+}
+
 $env:PYTHONUTF8 = "1"
 $env:HF_HUB_OFFLINE = "1"
 if (-not $env:PIAD_EDGE_DEVICE) { $env:PIAD_EDGE_DEVICE = "cpu" }

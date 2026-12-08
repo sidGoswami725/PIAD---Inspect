@@ -11,7 +11,8 @@
 #   3. model files copied from the model bundle and verified (scripts\import_models_windows.ps1)
 #   4. demo folders rebuilt from the PIAD dataset (scripts\restore_demo_folders.py; the dataset is only read)
 #   5. pre-start checks (scripts\check_windows.ps1 --quick)
-# The optional Qwen language model and its packages are NOT installed (the assistant runs in offline mode).
+# The assistant's Anthropic SDK is installed (hosted language model, used when ANTHROPIC_API_KEY is set in .env);
+# the optional local Qwen language model and its packages are NOT installed.
 param([string]$Python = "", [string]$Bundle = "", [switch]$SkipModels)
 . "$PSScriptRoot\windows_env.ps1"
 Set-Location -LiteralPath $ProjectRoot
@@ -45,6 +46,8 @@ Invoke-Step "model packages, CPU-only PyTorch (requirements-windows-models.lock.
     & $VenvPython -m pip install --disable-pip-version-check -c requirements.lock.txt -r requirements-windows-models.lock.txt }
 Invoke-Step "service packages (requirements-windows-service.lock.txt, hash-checked)" {
     & $VenvPython -m pip install --disable-pip-version-check --require-hashes --no-deps -r requirements-windows-service.lock.txt }
+Invoke-Step "assistant language-model client, Anthropic SDK (requirements-windows-assistant.lock.txt, hash-checked)" {
+    & $VenvPython -m pip install --disable-pip-version-check --require-hashes --no-deps -r requirements-windows-assistant.lock.txt }
 Invoke-Step "the application (pip install -e . --no-deps)" {
     & $VenvPython -m pip install --disable-pip-version-check -q -e . --no-deps }
 Invoke-Step "pip check" { & $VenvPython -m pip check }

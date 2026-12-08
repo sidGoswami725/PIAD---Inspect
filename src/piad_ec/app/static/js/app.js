@@ -9,12 +9,12 @@ import * as api from "./api.js";
 import { $, el } from "./ui.js";
 
 const PAGES = {
-  live: { title: "Live inspection", load: () => import("./live.js") },
-  overview: { title: "Production overview", load: () => import("./overview.js") },
-  history: { title: "Inspection history", load: () => import("./history.js") },
-  inspection: { title: "Inspection detail", load: () => import("./detail.js"), nav: "history" },
-  system: { title: "System health", load: () => import("./system.js") },
-  assistant: { title: "Assistant", load: () => import("./assistant.js") },
+  live: { title: "Live inspection", sub: "Acquire images and watch every part inspected and decided in real time", load: () => import("./live.js") },
+  overview: { title: "Production overview", sub: "Throughput, outcomes, quality and latency for any time range", load: () => import("./overview.js") },
+  history: { title: "Inspection history", sub: "Every stored inspection, searchable and exportable", load: () => import("./history.js") },
+  inspection: { title: "Inspection detail", sub: "Complete record of one inspection decision", load: () => import("./detail.js"), nav: "history" },
+  system: { title: "System health", sub: "Services, models, routing policy and measured latency", load: () => import("./system.js") },
+  assistant: { title: "Assistant", sub: "Ask questions about recorded inspections and how the system works", load: () => import("./assistant.js") },
 };
 
 // ------------------------------------------------------------------ tiny event hub
@@ -133,6 +133,7 @@ async function route() {
   if (current.unmount) { try { current.unmount(); } catch (e) { console.error(e); } current.unmount = null; }
   document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.route === (page.nav || r.name)));
   $("page-title").textContent = page.title;
+  $("page-sub").textContent = page.sub || "";
   document.title = `${page.title} · PIAD Inspect`;
   const view = $("view");
   view.replaceChildren();
@@ -145,8 +146,8 @@ async function init() {
   const root = await api.get("/system/status");
   if (root.ok) {
     const v = root.data.version || {};
-    $("build").textContent = (v.git_commit || "unknown").slice(0, 7) + (v.git_dirty ? "+dirty" : "");
-    $("build").title = v.api || "";
+    $("build").textContent = v.git_commit ? v.git_commit.slice(0, 7) : (v.package ? `v${v.package}` : "local");
+    $("build").title = [v.api, v.git_commit, v.git_dirty ? "with local changes" : ""].filter(Boolean).join(" · ");
   }
   window.addEventListener("hashchange", route);
   connect();

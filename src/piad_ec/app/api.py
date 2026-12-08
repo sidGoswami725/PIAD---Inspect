@@ -463,7 +463,7 @@ def create_app(ctx: AppContext | None = None, cfg: AppConfig | None = None) -> F
 
     @app.get("/app/", response_class=HTMLResponse, include_in_schema=False)
     def dashboard():
-        return HTMLResponse((static_dir / "index.html").read_text(),
+        return HTMLResponse((static_dir / "index.html").read_text(encoding="utf-8"),
                             headers={"Content-Security-Policy": csp, "Cache-Control": "no-store"})
 
     @app.get("/acquisition", include_in_schema=False)

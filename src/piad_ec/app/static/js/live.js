@@ -4,7 +4,7 @@ import * as api from "./api.js";
 import { mountControls, setView, unmountControls } from "./acquire.js";
 import { mountUpload } from "./upload.js";
 import * as C from "./components.js";
-import { $, ACTIVE, OUTCOME_LABEL, OUTCOMES, el, empty, fmtTime, throttle } from "./ui.js";
+import { $, ACTIVE, OUTCOME_LABEL, OUTCOMES, el, empty, fmtDetail, fmtTime, humanize, throttle } from "./ui.js";
 
 const STRIP = 18;
 
@@ -41,7 +41,7 @@ const LAYOUT = `
       <div id="cur-body"></div>
     </section>
     <section class="card">
-      <div class="card-h"><h2>Recent inspections</h2><span class="sub">newest first · live</span></div>
+      <div class="card-h"><h2>Recent inspections</h2><span class="sub">newest first · updates live</span></div>
       <div class="strip" id="strip"></div>
     </section>
     <section class="card flush">
@@ -66,7 +66,7 @@ export async function mount(root, app) {
     badgeEl.textContent = v ? v.state : "no session";
     badgeEl.className = "state " + (v ? v.state : "");
     if (!v) {
-      $("s-meta").textContent = "No active session. Choose a source and start a session.";
+      $("s-meta").textContent = "No active session. Choose an image source and press Start session.";
       for (const id of ["c-captured", "c-submitted", "c-processed", "c-dropped", "c-failed", "c-cancelled", "c-inflight", "c-rate"]) $(id).textContent = "–";
       $("s-progress").classList.add("hidden"); $("q-text").textContent = "–"; $("q-fill").style.width = "0"; $("q-meta").textContent = "";
       renderOutcomes(null); $("s-summary").classList.add("hidden");
@@ -76,7 +76,7 @@ export async function mount(root, app) {
     const src = v.source_type === "folder" ? `folder ${v.config.root}/${v.config.path || ""}`
       : v.source_type === "device_camera" ? `device camera ${v.config.device}` : `browser camera ${v.config.device_label || ""}`;
     $("s-meta").textContent = `${src} · ${v.category_key} · policy ${v.policy_id} · session ${v.session_id.slice(0, 8)}` +
-      (v.replay_of ? ` · replay of ${v.replay_of.slice(0, 8)}` : "") + (v.end_reason ? ` · ended: ${v.end_reason}` : "") +
+      (v.replay_of ? ` · replay of ${v.replay_of.slice(0, 8)}` : "") + (v.end_reason ? ` · ended: ${humanize(v.end_reason)}` : "") +
       (v.error ? ` · error: ${v.error.message || v.error.code}` : "");
     const p = v.progress;
     $("s-progress").classList.toggle("hidden", !p);
@@ -128,7 +128,7 @@ export async function mount(root, app) {
       ["queue wait p50 / p90 ms", `${f(s.latency_ms.acquisition_queue_wait.p50)} / ${f(s.latency_ms.acquisition_queue_wait.p90)}`],
       ["active time s", f(v.active_s)], ["accounting balanced", v.accounting ? String(v.accounting.final) : "—"],
     ];
-    box.replaceChildren(el("h3", { class: "section-title", text: `Summary (${v.state}${v.end_reason ? ", " + v.end_reason : ""})` }),
+    box.replaceChildren(el("h3", { class: "section-title", text: `Session summary · ${v.state}${v.end_reason ? " · " + humanize(v.end_reason) : ""}` }),
       el("table", null, el("tbody", null, ...rows.map(([k, x]) => el("tr", null, el("td", { text: k }), el("td", { text: x }))))),
       el("div", { class: "actions" }, el("a", { class: "btn sm", id: "s-summary-json", download: "", href: `${api.API}/sessions/${v.session_id}/summary`, text: "Download summary (JSON)" }),
         el("a", { class: "btn sm", id: "s-summary-csv", download: "", href: `${api.API}/sessions/${v.session_id}/summary.csv`, text: "Download summary (CSV)" })));
@@ -154,7 +154,7 @@ export async function mount(root, app) {
     $("cur-title").textContent = label || "Current inspection";
     $("cur-sub").textContent = d.session_id ? `session ${d.session_id.slice(0, 8)} · frame ${d.frame_seq ?? "—"}` : "API upload";
     const pr = C.predictions(d);
-    const late = pr.late.map((x) => el("div", { class: "note warn", text: `Late ${x.role} result (score ${x.score}) arrived after the decision; stored, not applied.` }));
+    const late = pr.late.map((x) => el("div", { class: "note warn", text: `A late ${x.role} result (score ${Number(x.score).toFixed(4)}) arrived after the decision. It was stored but not applied.` }));
     const errs = (d.events || []).filter((e) => /unavailable|invalid|failure|error|backlog|held_for_review/.test(e.kind));
     $("cur-body").replaceChildren(
       C.header(d), C.images(d, { original: "last-thumb", edge: "cur-edge-hm", cloud: "cur-cloud-hm" }), C.gauges(d),
@@ -162,7 +162,7 @@ export async function mount(root, app) {
         el("div", null, el("h3", { class: "section-title", text: "Timing" }), C.timings(d)),
         el("div", null, el("h3", { class: "section-title", text: "Processing timeline" }), C.timeline(d))),
       el("p", { class: "note", id: "cur-reason", text: d.routing_explanation }),
-      ...late, ...errs.map((e) => el("div", { class: "note warn", text: `${e.kind}: ${JSON.stringify(e.detail)}` })));
+      ...late, ...errs.map((e) => el("div", { class: "note warn" }, el("b", { text: humanize(e.kind) }), " · ", fmtDetail(e.detail))));
   };
 
   // ---------------------------------------------------------------- recent inspections (deduplicated by id)
@@ -183,7 +183,7 @@ export async function mount(root, app) {
     if (!r.ok || !st.alive) return null;
     st.strip.clear(); $("strip").replaceChildren();
     for (const row of [...r.data.items].reverse()) addRow(row, false);
-    if (!r.data.items.length) $("strip").appendChild(el("div", { class: "muted small span-all", id: "strip-empty", text: "No inspections recorded yet." }));
+    if (!r.data.items.length) $("strip").appendChild(el("div", { class: "muted small span-all", id: "strip-empty", text: "Inspections appear here as soon as they are decided." }));
     return r.data.items[0] || null;
   };
 
@@ -197,8 +197,8 @@ export async function mount(root, app) {
     $("recent-body").replaceChildren(...r.data.sessions.map((s) => {
       const c = s.counters || {}, o = c.outcomes || {};
       const done = !ACTIVE.includes(s.state);
-      return el("tr", null, ...[fmtTime(s.started_utc || s.created_utc), s.source_type, s.state, c.captured ?? 0, c.processed ?? 0,
-        c.dropped ?? 0, s.failed ?? 0, OUTCOMES.map((k) => o[k] || 0).join(" / "), s.end_reason || ""]
+      return el("tr", null, ...[fmtTime(s.started_utc || s.created_utc), humanize(s.source_type), s.state, c.captured ?? 0, c.processed ?? 0,
+        c.dropped ?? 0, s.failed ?? 0, OUTCOMES.map((k) => o[k] || 0).join(" / "), humanize(s.end_reason)]
         .map((x, i) => el("td", { class: i >= 3 && i <= 6 ? "r" : null, text: x })),
       el("td", null, done ? el("a", { href: `${api.API}/sessions/${s.session_id}/summary.csv`, download: "", text: "CSV" }) : "—"));
     }));
@@ -216,7 +216,7 @@ export async function mount(root, app) {
     renderSession(v);
     const latest = await loadRecent();
     if (latest && latest.item_id !== st.detailId) showDetail(latest.item_id, "Latest recorded inspection");
-    if (!latest) $("cur-body").replaceChildren(empty("No inspections yet", "Start a session (folder replay works without a camera) to see live results here."));
+    if (!latest) $("cur-body").replaceChildren(empty("No inspections yet", "Start a folder replay or upload an image to see the models at work."));
     loadSessions();
   };
 

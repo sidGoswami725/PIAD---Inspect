@@ -55,6 +55,16 @@ export function empty(title, text, action) {
   return el("div", { class: "empty" }, el("strong", { text: title }), el("div", { text }), action || null);
 }
 
+// Event / error details as readable text ("why: cloud_timeout · edge score: 0.19") instead of raw JSON.
+export function fmtDetail(d) {
+  if (d === null || d === undefined || d === "") return "";
+  if (typeof d !== "object") return String(d);
+  const v = (x) => (x === null || x === undefined ? "—" : typeof x === "number" ? (Number.isInteger(x) ? String(x) : x.toFixed(4))
+    : typeof x === "object" ? (Array.isArray(x) ? x.map(v).join(", ") : Object.entries(x).map(([k, y]) => `${k} ${v(y)}`).join(", ")) : String(x));
+  return Object.entries(d).map(([k, x]) => `${k.replaceAll("_", " ")}: ${v(x)}`).join(" · ");
+}
+export const humanize = (s) => (s ? String(s).replaceAll("_", " ") : "");
+
 export function setText(id, v) { const e = $(id); if (e) e.textContent = v === null || v === undefined ? "—" : String(v); }
 
 // Run fn at most once per `ms`, always delivering the latest call (trailing edge).

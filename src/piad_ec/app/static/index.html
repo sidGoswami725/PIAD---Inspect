@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>PIAD Inspect</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234b74f5'/%3E%3Cpath d='M9 12V9h3M20 9h3v3M23 20v3h-3M12 23H9v-3' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='16' r='3.2' fill='white'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/static/css/app.css">
 <script type="module" src="/static/js/app.js"></script>
 </head>
@@ -11,33 +13,37 @@
 <div class="shell">
   <aside class="sidebar" aria-label="Main navigation">
     <div class="brand">
-      <div class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></div>
-      <div class="brand-text"><strong>PIAD Inspect</strong><small>Edge–cloud visual inspection</small></div>
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><circle cx="12" cy="12" r="3"/></svg>
+      </div>
+      <div class="brand-text"><strong>PIAD Inspect</strong><small>Edge-cloud visual inspection</small></div>
     </div>
+    <div class="nav-label">Workspace</div>
     <nav class="nav" id="nav">
       <a href="#/live" data-route="live" id="nav-live"><i class="ico ico-live" aria-hidden="true"></i><span>Live inspection</span></a>
       <a href="#/overview" data-route="overview" id="nav-overview"><i class="ico ico-chart" aria-hidden="true"></i><span>Production overview</span></a>
       <a href="#/history" data-route="history" id="nav-history"><i class="ico ico-list" aria-hidden="true"></i><span>Inspection history</span></a>
       <a href="#/system" data-route="system" id="nav-system"><i class="ico ico-pulse" aria-hidden="true"></i><span>System health</span></a>
       <div class="nav-sep"></div>
-      <a href="#/assistant" data-route="assistant" id="nav-assistant"><i class="ico ico-spark" aria-hidden="true"></i><span>Assistant</span></a>
+      <a href="#/assistant" data-route="assistant" id="nav-assistant"><i class="ico ico-spark" aria-hidden="true"></i><span>AI assistant</span></a>
     </nav>
     <div class="sidebar-foot">
-      <div class="foot-row"><span class="foot-k">Routing</span><span class="foot-v warn-text">DEMO policy</span></div>
-      <div class="foot-row"><span class="foot-k">Edge model</span><span class="foot-v warn-text">EXPERIMENTAL</span></div>
-      <div class="foot-row"><span class="foot-k">Actuator</span><span class="foot-v">simulated</span></div>
-      <div class="foot-row"><span class="foot-k">Build</span><span class="foot-v mono" id="build">…</span></div>
+      <div class="foot-title">Deployment</div>
+      <div class="foot-row"><span class="foot-k">Edge model</span><span class="foot-v warn-text" title="EfficientAD-S pilot model: not production-validated">Pilot</span></div>
+      <div class="foot-row"><span class="foot-k">Routing</span><span class="foot-v warn-text" title="Thresholds are a demonstration policy derived from validation images">Demo policy</span></div>
+      <div class="foot-row"><span class="foot-k">Actuator</span><span class="foot-v" title="Reject-gate commands are recorded; no physical device is driven">Simulated</span></div>
+      <div class="foot-row"><span class="foot-k">Version</span><span class="foot-v mono" id="build">…</span></div>
     </div>
   </aside>
 
   <div class="main">
     <header class="topbar">
-      <h1 id="page-title">…</h1>
+      <div class="titles"><h1 id="page-title">…</h1><p class="page-sub" id="page-sub"></p></div>
       <div class="status-strip" aria-live="polite">
-        <span class="chip" id="chip-backend" title="Backend readiness (/api/v1/health/ready)">backend: …</span>
-        <span class="chip" id="chip-cloud" title="Cloud PatchCore service">cloud: …</span>
-        <span class="chip" id="chip-live" title="Live updates (Server-Sent Events)">live: …</span>
-        <a class="chip" id="chip-session" href="#/live" title="Acquisition session">session: …</a>
+        <span class="chip" id="chip-backend" title="Inspection backend">backend: …</span>
+        <span class="chip" id="chip-cloud" title="Cloud PatchCore inference service">cloud: …</span>
+        <span class="chip" id="chip-live" title="Live updates">live: …</span>
+        <a class="chip" id="chip-session" href="#/live" title="Image acquisition session">session: …</a>
       </div>
     </header>
     <div class="banner hidden" id="conn-banner" role="alert"></div>

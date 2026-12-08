@@ -1,7 +1,7 @@
 // Inspection detail: GET /inspections/{id} (stored decision, predictions, actuation, events, timeline).
 import * as api from "./api.js";
 import * as C from "./components.js";
-import { badge, el, empty, fmtMs, fmtScore, fmtTime } from "./ui.js";
+import { badge, el, empty, fmtDetail, fmtMs, fmtScore, fmtTime, humanize } from "./ui.js";
 
 function predictionCard(p, thr, role) {
   if (!p) return el("div", { class: "card" }, el("h3", { class: "section-title", text: `${role} prediction` }),
@@ -9,7 +9,7 @@ function predictionCard(p, thr, role) {
   const t = p.timing_ms || {}, tr = p.transport_ms;
   return el("div", { class: "card", id: `det-${role.toLowerCase()}` },
     el("div", { class: "card-h" }, el("h3", { text: `${role} prediction` }),
-      el("span", { class: "pill " + (p.model_status === "EXPERIMENTAL" ? "warn" : "info"), text: p.model_status || "—" })),
+      el("span", { class: "pill " + (p.model_status === "EXPERIMENTAL" ? "warn" : "info"), text: humanize(p.model_status) || "—" })),
     el("dl", { class: "kv" },
       el("dt", { text: "Model" }), el("dd", { text: `${p.model.name} · ${p.model.version}` }),
       el("dt", { text: "Status" }), el("dd", { text: p.status + (p.late ? " (late: stored, not applied)" : "") }),
@@ -22,7 +22,7 @@ function predictionCard(p, thr, role) {
       tr ? el("dd", { class: "num", text: `round trip ${fmtMs(tr.round_trip)} · service ${fmtMs(tr.service_handler)} · network+HTTP ${fmtMs(tr.network_and_http_overhead)}` }) : null,
       el("dt", { text: "Request ID" }), el("dd", { class: "mono", text: p.request_id }),
       el("dt", { text: "Checkpoint" }), el("dd", { class: "mono", text: (p.model.checkpoint_sha256 || "").slice(0, 16) + "…" }),
-      p.error ? el("dt", { text: "Error" }) : null, p.error ? el("dd", { text: JSON.stringify(p.error) }) : null));
+      p.error ? el("dt", { text: "Error" }) : null, p.error ? el("dd", { text: fmtDetail(p.error) }) : null));
 }
 
 export async function mount(root, app) {
@@ -36,15 +36,15 @@ export async function mount(root, app) {
   const d = r.data, dec = d.decision || {}, t = dec.thresholds || {}, P = C.predictions(d);
   const errors = (d.events || []).filter((e) => !["duplicate_submission"].includes(e.kind));
   root.replaceChildren(el("div", { class: "stack" },
-    el("div", { class: "small" }, el("a", { href: "#/history", text: "← Inspection history" })),
+    el("div", null, el("a", { class: "back", href: "#/history", text: "← Back to inspection history" })),
     el("div", { class: "card" }, C.header(d, { linkToDetail: false }), C.images(d, { original: "det-image", edge: "det-edge-hm", cloud: "det-cloud-hm" }), C.gauges(d)),
     el("div", { class: "grid g-2" },
       el("div", { class: "card" }, el("h3", { class: "section-title", text: "Decision" }),
         el("dl", { class: "kv", id: "det-decision" },
           el("dt", { text: "Final outcome" }), el("dd", null, badge(dec.outcome)),
           el("dt", { text: "Decided by" }), el("dd", { text: C.decidedBy(dec) }),
-          el("dt", { text: "Basis" }), el("dd", { text: dec.basis || "—" }),
-          el("dt", { text: "Routing state" }), el("dd", { text: dec.route_state || "—" }),
+          el("dt", { text: "Basis" }), el("dd", { text: humanize(dec.basis) || "—" }),
+          el("dt", { text: "Routing state" }), el("dd", { text: humanize(dec.route_state) || "—" }),
           el("dt", { text: "Reason" }), el("dd", { class: "mono", text: dec.reason || "—" }),
           el("dt", { text: "Policy" }), el("dd", { text: `${dec.policy_id || "—"} (${dec.policy_status || "—"})` }),
           el("dt", { text: "Decided" }), el("dd", { text: `${fmtTime(dec.decided_utc)} UTC · ${fmtMs(dec.latency_ms)}` }),
@@ -64,7 +64,7 @@ export async function mount(root, app) {
     el("div", { class: "card", id: "det-events" }, el("h3", { class: "section-title", text: "Events, errors and late results" }),
       errors.length || P.late.length ? el("ul", { class: "errlist" },
         ...P.late.map((x) => el("li", null, el("span", { class: "k", text: `late ${x.role} result` }), el("span", { text: `score ${fmtScore(x.score)}, status ${x.status}; stored after the decision, never applied` }))),
-        ...errors.map((e) => el("li", null, el("span", { class: "k", text: e.kind }), el("span", { class: "mono", text: `${fmtTime(e.utc, false)} ${JSON.stringify(e.detail)}` }))))
+        ...errors.map((e) => el("li", null, el("span", { class: "k", text: humanize(e.kind) }), el("span", null, el("span", { class: "muted", text: `${fmtTime(e.utc, false)} UTC · ` }), fmtDetail(e.detail)))))
         : el("p", { class: "muted", text: "No errors, warnings or late results recorded for this inspection." })),
     el("div", { class: "card" }, el("h3", { class: "section-title", text: "Record" }),
       el("dl", { class: "kv" },

@@ -58,10 +58,10 @@ LOCKS = (("requirements.lock.txt", True), ("requirements-models.lock.txt", True)
 # this section is used: the Linux code paths below are unchanged.
 WINDOWS = sys.platform == "win32"
 if WINDOWS:
-    # Windows lock files (CPU PyTorch, Windows wheel hashes). The optional assistant / Qwen lock files are hash-pinned
-    # to Linux wheels and are not part of the Windows deployment.
+    # Windows lock files (CPU PyTorch, Windows wheel hashes). The assistant's Anthropic SDK is optional (a warning when
+    # missing); the local Qwen lock file is hash-pinned to Linux wheels and is not part of the Windows deployment.
     LOCKS = (("requirements.lock.txt", True), ("requirements-windows-models.lock.txt", True),
-             ("requirements-windows-service.lock.txt", True))
+             ("requirements-windows-service.lock.txt", True), ("requirements-windows-assistant.lock.txt", False))
 # services started by ``up`` / ``cloud-start``: Linux run script and the Python module it executes (same arguments)
 _SERVICES = {"cloud": ("run_cloud_service.sh", "piad_ec.inference_service"), "backend": ("run_app.sh", "piad_ec.app"),
              "llm": ("run_llm_server.sh", "piad_ec.llm_server")}

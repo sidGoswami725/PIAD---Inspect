@@ -24,3 +24,7 @@ data/app/
 reports/
 runs/30_system_e2e/
 docs/EXPERIMENT_REGISTRY.md
+
+# other local env files (secrets)
+.env.*
+!.env.example

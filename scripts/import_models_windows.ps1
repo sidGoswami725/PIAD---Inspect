@@ -20,10 +20,13 @@ $entries = Get-Content -LiteralPath $Manifest | Where-Object { $_.Trim() } | For
 
 function Get-Sha([string]$p) { (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLower() }
 
-if (-not $VerifyOnly) {
+$needCopy = @($entries | Where-Object { -not (Test-Path -LiteralPath $_.Path) -or ((Get-Sha $_.Path) -ne $_.Sha) })
+if (-not $VerifyOnly -and $needCopy.Count -eq 0) {
+    Write-Host "all $($entries.Count) model files are already installed with the right SHA-256; no bundle needed"
+} elseif (-not $VerifyOnly) {
     if (-not $Bundle) { $Bundle = Get-PiadModelBundle }
     if (-not $Bundle -or -not (Test-Path -LiteralPath $Bundle)) {
-        throw "model bundle not found; pass -Bundle <folder that contains models\checkpoints>"
+        throw "$($needCopy.Count) model file(s) missing or different, and no model bundle was found; pass -Bundle <folder that contains models\checkpoints>"
     }
     $Bundle = (Resolve-Path -LiteralPath $Bundle).Path
     Write-Host "model bundle: $Bundle"

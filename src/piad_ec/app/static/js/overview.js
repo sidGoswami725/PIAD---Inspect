@@ -3,7 +3,7 @@
 // Only a final model-based REJECT is a defect; REVIEW and SYSTEM FAILURE are shown apart and never counted as defects.
 import * as api from "./api.js";
 import { legend, segbar, stackedColumns, tableView } from "./charts.js";
-import { OUTCOME_LABEL, OUTCOMES, el, empty, fmtNum, fmtPct, fmtTime, throttle } from "./ui.js";
+import { OUTCOME_LABEL, OUTCOMES, el, empty, fmtNum, fmtPct, fmtTime, humanize, throttle } from "./ui.js";
 
 const PRESETS = { "1h": ["Last hour", 3600e3], "24h": ["Last 24 hours", 86400e3], "7d": ["Last 7 days", 7 * 86400e3],
   "30d": ["Last 30 days", 30 * 86400e3], all: ["All time", null], custom: ["Custom range (UTC)", null] };
@@ -115,8 +115,9 @@ export async function mount(root, app) {
   function render(a) {
     st.charts.forEach((c) => c.dispose && c.dispose()); st.charts = [];
     const R = a.range;
-    rangeLine.textContent = `Range [${R.since ? fmtTime(R.since) : "beginning"}, ${R.until ? fmtTime(R.until) : "now"}) UTC · basis: ${R.basis} · ` +
-      `generated ${fmtTime(a.generated_utc, false)} UTC`;
+    rangeLine.textContent = `Showing ${R.since ? fmtTime(R.since) : "the beginning"} → ${R.until ? fmtTime(R.until) : "now"} (UTC) · ` +
+      `updated ${fmtTime(a.generated_utc, false)} UTC`;
+    rangeLine.title = `basis: ${R.basis}`;
     const q = a.quality;
     if (!q.inspections) {
       body.replaceChildren(empty("No inspections in this selection",
@@ -126,9 +127,12 @@ export async function mount(root, app) {
     }
     const o = q.outcomes;
     const kpis = el("div", { class: "grid g-4" },
-      el("div", { class: "tile" }, el("div", { class: "label", text: "Total inspections" }),
+      el("div", { class: "tile total-tile" }, el("div", { class: "label", text: "Total inspections" }),
         el("div", { class: "value hero", id: "ov-total", text: fmtNum(q.inspections) }),
-        el("div", { class: "foot", text: `${fmtNum(q.decided)} with a final decision · ${fmtNum(q.model_verdicts)} model verdicts (ACCEPT + REJECT)` })),
+        el("div", { class: "foot", text: `${fmtNum(q.decided)} decided · ${fmtNum(q.model_verdicts)} model verdicts (ACCEPT + REJECT)` }),
+        el("div", { class: "total-split" }, segbar(o),
+          el("ul", { class: "total-legend" }, ...OUTCOMES.map((k) => el("li", null, el("span", { class: `swatch ${k}` }), OUTCOME_LABEL[k],
+            el("b", { text: `${fmtNum(o[k])} · ${q.inspections ? fmtPct(o[k] / q.inspections) : "—"}` })))))),
       group("Model verdicts",
         tile("ACCEPT", fmtNum(o.ACCEPT), "edge or cloud model", { swatch: "ACCEPT", id: "ov-ACCEPT" }),
         tile("REJECT", fmtNum(o.REJECT), "model-detected defects", { swatch: "REJECT", id: "ov-REJECT" }),
@@ -136,7 +140,7 @@ export async function mount(root, app) {
           { id: "ov-defect-rate", title: q.defect_rate.definition }),
         tile("Acceptance rate among decided inspections", rateText(q.acceptance_rate), `ACCEPT / (ACCEPT + REJECT) = ${denomText(q.acceptance_rate, "model verdicts")}`,
           { id: "ov-acceptance-rate", title: q.acceptance_rate.definition })),
-      group("Not model verdicts (never defects)",
+      group("Not counted as defects",
         tile("REVIEW", fmtNum(o.REVIEW), `${rateText(q.review_share)} of total inspections (${denomText(q.review_share, "inspections")}) · held for a human`,
           { swatch: "REVIEW", id: "ov-REVIEW", title: q.review_share.definition }),
         tile("SYSTEM FAILURE", fmtNum(o.SYSTEM_FAILURE), `${rateText(q.system_failure_share)} of total inspections (${denomText(q.system_failure_share, "inspections")}) · no valid model score`,
@@ -151,7 +155,7 @@ export async function mount(root, app) {
       title: `${b.bucket.replace("T", " ")}${T.bucket === "hour" ? ":00" : ""} UTC`, ...Object.fromEntries(OUTCOMES.map((k) => [k, b[k]])) }));
     const chart = stackedColumns(buckets, { id: "ov-trend" });
     st.charts.push(chart);
-    const trend = el("div", { class: "card" }, cardH("Inspection volume and outcomes", `per ${T.bucket} (UTC), by final outcome`), legend(), chart,
+    const trend = el("div", { class: "card" }, cardH("Inspection volume and outcomes", `per ${T.bucket} (UTC) · by final outcome`), legend(), chart,
       tableView(buckets, "Inspections per bucket"));
     const byCat = el("div", { class: "card flush" }, flushH("By category", "rates with numerator / denominator"),
       breakdownTable("ov-categories", "Category", a.by_category, (x) => x.category_key));
@@ -160,7 +164,7 @@ export async function mount(root, app) {
     const lat = el("div", { class: "card flush" }, flushH("Latency (measured)", "selected range; late cloud results excluded"),
       latencyTable(a.latency_ms, a.min_samples),
       el("p", { class: "note small pad-h", text: `Percentiles are withheld below ${a.min_samples.median} (median), ${a.min_samples.p95} (p95) and ` +
-        `${a.min_samples.p99} (p99) samples. The cloud service runs on the same workstation (loopback): no real network latency is included.` }));
+        `${a.min_samples.p99} (p99) samples. The cloud service runs on this computer, so no network latency is included.` }));
     body.replaceChildren(kpis, trend, byCat, bySrc, lat,
       el("div", { class: "grid g-2" }, reliabilityCard(a), acquisitionCard(a)), sessionsCard(a), configCard(a), definitionsCard(a));
   }
@@ -200,8 +204,8 @@ export async function mount(root, app) {
       rows.length ? el("div", { class: "table-wrap" }, el("table", { class: "tbl", id: "ov-sessions" },
         el("thead", null, el("tr", null, ...["Started (UTC)", "Source", "Category", "State", "Inspections", "Accept / Review / Reject / Fail", "Defect rate", "Median decision", "Summary"]
           .map((h, i) => el("th", { class: [4, 6, 7].includes(i) ? "r" : null, text: h })))),
-        el("tbody", null, ...rows.map((s) => el("tr", null, el("td", { text: fmtTime(s.started_utc || s.created_utc) }), el("td", { text: s.source_type || "—" }),
-          el("td", { text: s.category_key || "—" }), el("td", { text: `${s.state || "—"}${s.end_reason ? " (" + s.end_reason + ")" : ""}` }),
+        el("tbody", null, ...rows.map((s) => el("tr", null, el("td", { text: fmtTime(s.started_utc || s.created_utc) }), el("td", { text: humanize(s.source_type) || "—" }),
+          el("td", { text: s.category_key || "—" }), el("td", { text: `${s.state || "—"}${s.end_reason ? " (" + humanize(s.end_reason) + ")" : ""}` }),
           el("td", { class: "r", text: fmtNum(s.inspections) }), el("td", { text: OUTCOMES.map((k) => s.outcomes[k]).join(" / ") }),
           el("td", { class: "r", text: s.defect_rate.no_data ? "—" : `${fmtPct(s.defect_rate.value)} (${s.defect_rate.numerator}/${s.defect_rate.denominator})` }),
           el("td", { class: "r", text: s.decision_latency_ms.median !== null ? `${ms(s.decision_latency_ms.median)} ms (n=${s.decision_latency_ms.n})`
@@ -218,8 +222,8 @@ export async function mount(root, app) {
         ...C.routing_recorded.flatMap((r) => [el("dt", { text: `routing ${r.category_key}` }),
           el("dd", { text: `${r.policy_id} (${r.policy_status}) · normal ≤ ${r.thresholds.normal_at_or_below.toFixed(4)} · anomaly > ${r.thresholds.anomaly_above.toFixed(4)} · ` +
             `cloud reject > ${r.thresholds.cloud_tau.toFixed(4)} · ${fmtNum(r.decisions)} decisions` })])),
-      el("p", { class: "note warn small", text: "DEMO routing configuration and EXPERIMENTAL edge model: these figures describe this installation's recorded runs, not a validated " +
-        "production line. The edge model's known illumination sensitivity is an open limitation (no illumination correction is applied)." }));
+      el("p", { class: "note warn small", text: "Demo routing thresholds and a pilot edge model: these figures describe this installation's recorded runs, " +
+        "not a validated production line. The edge model is known to be sensitive to lighting." }));
   }
 
   function definitionsCard(a) {

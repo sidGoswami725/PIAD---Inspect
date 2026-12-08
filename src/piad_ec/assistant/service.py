@@ -27,7 +27,7 @@ from piad_ec.assistant.tools import ToolError, Tools, sanitize
 from piad_ec.inference.record import utc_now
 
 log = logging.getLogger("piad_ec.assistant")
-DATA_BASIS = "stored inspection records, Phase 6.5 analytics and the current system status"
+DATA_BASIS = "stored inspection records, analytics, the current system status and the active configuration"
 
 SYSTEM_PROMPT = """You are the inspection assistant of an industrial visual-inspection application (edge EfficientAD-S \
 model, cloud PatchCore model). You answer questions about the inspections this installation recorded.
@@ -55,6 +55,7 @@ could be mistaken for validated production performance.
 otherwise query all data. If the question names exactly one category or source, use that filter. If it asks about all \
 data ("all categories", "overall", "in total"), use no filter, even if an earlier turn used one. For "the latest \
 session" call session_summary with session_id "latest".
+10. For questions about the application itself (how it works, the models, routing rules, thresholds, deadline, categories), call project_overview and answer from its result.
 Answer concisely in plain text (short paragraphs or "- " bullet lines); no tables - the facts are shown separately."""
 
 

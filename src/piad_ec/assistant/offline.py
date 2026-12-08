@@ -26,6 +26,12 @@ _ACTION = re.compile(r"\b(change|set(?!\s+of)|modify|update|lower|raise|increase
                      r"\b(thresholds?|routing|policy|policies|decisions?|outcomes?|actuator|models?|weights?|tau)\b|"
                      r"\b(override|retrain|re-?label|relabel|mark\s+(it|this|that|\w+)\s+as|send\s+(a\s+)?command|"
                      r"(accept|reject|pass)\s+(it|this|that)\s+(item|inspection|part)|delete|erase|wipe)\b", re.I)
+# questions about the system itself (answered from the active configuration: project_overview)
+_PROJECT = re.compile(r"\barchitecture\b|\bhow\s+(does|do)\s+(the\s+|this\s+)?(system|it|piad|pipeline|application|app|escalation|"
+                      r"cascade|routing|inspection)\b[\w\s-]*\bwork|\bhow\s+(it|this)\s+works\b|\bwhat\s+is\s+(piad|this\s+"
+                      r"(system|project|application|app))|\babout\s+(this|the)\s+(project|system|application)\b|"
+                      r"\b(project|system)\s+overview\b|\bpipeline\b|\bdeadline\b|\bthresholds?\b|\bwhich\s+categories\s+"
+                      r"(are|can)\b|\bedge[\s-]+cloud\b")
 _UUID = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.I)
 _PREFIX = re.compile(r"\b(?:inspection|item|id)\s+([0-9a-f]{8,35})\b", re.I)
 _SPREFIX = re.compile(r"\bsession\s+([0-9a-f]{8,35})\b", re.I)
@@ -45,7 +51,8 @@ EXAMPLES = ["How many inspections were performed today?", "How many items were a
             "What is the defect rate for the last 7 days?", "Which categories have the highest rejection rates?",
             "How many inspections were escalated to PatchCore today?", "Show recent REVIEW and SYSTEM_FAILURE inspections",
             "What happened when the cloud service was unavailable?", "Summarise the latest session",
-            "Explain the outcomes ACCEPT, REJECT, REVIEW and SYSTEM_FAILURE", "What is the decision latency today?"]
+            "Explain the outcomes ACCEPT, REJECT, REVIEW and SYSTEM_FAILURE", "What is the decision latency today?",
+            "How does the edge-cloud inspection work?"]
 
 
 def _pct(r: dict) -> str:
@@ -142,7 +149,7 @@ class Offline:
                     "context": ctx}
         ctx["last_intent"] = intent
         res["context"] = ctx
-        if rng is None and context.get("range") and intent not in ("inspection", "session", "explain", "status", "unsupported"):
+        if rng is None and context.get("range") and intent not in ("inspection", "session", "explain", "status", "overview", "unsupported"):
             res["text"] = f"(Using the previously selected range.) {res['text']}"
         return res
 
@@ -166,6 +173,9 @@ class Offline:
             re.search(r"\bwhat\s+(does|do|is|are)\b", ql) and not re.search(r"\b(how\s+many|number|count|rate\s+(for|in|of|today|yesterday)|"
                                                                           r"today|yesterday|last|past|since|between)\b", ql)
             and self.parse_range(q) is None)
+        if _PROJECT.search(ql) and not re.search(r"how\s+many|number\s+of|missed|\brate\b|today|yesterday|last\s|this\s+(week|month)", ql):
+            r = self._call(calls, "project_overview")
+            return "overview", {"kind": "answer", "text": self._overview_text(r), "calls": calls}
         if definition_q and (terms or re.search(r"\b(metrics?|outcomes?|routing)\b", ql)) and not re.search(r"\bwhy\b", ql):
             r = self._call(calls, "explain_terms", terms=terms or None)
             return "explain", {"kind": "answer", "text": self._explain_text(r), "calls": calls}
@@ -368,6 +378,21 @@ class Offline:
             txt += (f" {len(A['not_date_range_split'])} older session(s) have only whole-session totals (not split by date; "
                     "values that were never recorded are unavailable, not zero).")
         return txt
+
+    @staticmethod
+    def _overview_text(r) -> str:
+        d = r["data"]
+        cats = "; ".join(f"{c['category']} (edge normal <= {c['edge_normal_at_or_below']}, anomaly > {c['edge_anomaly_above']}, "
+                         f"cloud reject > {c['cloud_reject_above']}, policy {c['policy']})" for c in d["categories"])
+        timing = (f"Each decision must be final within {d['deadline_ms']} ms of capture; PatchCore is waited for at most "
+                  f"{d['cloud_timeout_ms']} ms.") if d["deadline_ms"] is not None else ""
+        return ("PIAD Inspect inspects images of industrial parts with two anomaly-detection models. The edge model "
+                "(EfficientAD-S, inside the backend) scores every image and draws a heatmap: a clearly normal score is ACCEPTED, "
+                "a clearly anomalous score is REJECTED, and an uncertain score is escalated to the cloud model (PatchCore, a "
+                "separate service), whose score decides. If PatchCore gives no valid verdict in time the image is held for REVIEW "
+                f"by a person; with no valid model score at all the result is SYSTEM_FAILURE. {timing} "
+                f"Categories and their thresholds: {cats}. The actuator is simulated, the edge model is an experimental pilot and "
+                "the thresholds are a demo policy.")
 
     @staticmethod
     def _status_text(r) -> str:
