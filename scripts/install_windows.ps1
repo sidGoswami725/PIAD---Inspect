@@ -1,18 +1,19 @@
 # One-time installation on Windows 11 (CPU only): Python environment, model files, demo images, checks.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\install_windows.ps1 [-Python <path to python.exe 3.10>]
-#                                                                         [-ModelsFromDir <folder with the model archives>] [-SkipModels]
+#                                                                         [-ModelsFrom <folder with the downloaded industrial-models>] [-SkipModels]
 #
 # Steps (each can be repeated safely):
 #   1. .venv with Python 3.10.11 (found with the py launcher, "py -3.10", unless -Python is given)
 #   2. packages from the Windows lock files: requirements.lock.txt, requirements-windows-models.lock.txt (CPU-only
 #      PyTorch 2.14.0+cpu; no CUDA packages), requirements-windows-service.lock.txt (hash-checked), then the
 #      application itself (pip install -e . --no-deps)
-#   3. model weights downloaded from the GitHub Release (about 3.1 GB) and verified (scripts\download_models_windows.ps1)
+#   3. model weights (about 3.1 GB) copied from the industrial-models folder downloaded from Google Drive (-ModelsFrom)
+#      and verified (scripts\install_models_windows.ps1)
 #   4. demo folders rebuilt from the PIAD dataset if it is available (scripts\restore_demo_folders.py; only read)
 #   5. pre-start checks (scripts\check_windows.ps1 --quick)
 # The assistant is rule-based: no language model, API key or extra package is needed.
-param([string]$Python = "", [string]$ModelsFromDir = "", [switch]$SkipModels)
+param([string]$Python = "", [string]$ModelsFrom = "", [switch]$SkipModels)
 . "$PSScriptRoot\windows_env.ps1"
 Set-Location -LiteralPath $ProjectRoot
 
@@ -53,7 +54,7 @@ Invoke-Step "PyTorch" { & $VenvPython -c "import torch; print('torch', torch.__v
 # 3. models
 if (-not $SkipModels) {
     Invoke-Step "model weights (industrial-models)" {
-        if ($ModelsFromDir) { & "$PSScriptRoot\download_models_windows.ps1" -FromDir $ModelsFromDir } else { & "$PSScriptRoot\download_models_windows.ps1" } }
+        if ($ModelsFrom) { & "$PSScriptRoot\install_models_windows.ps1" -From $ModelsFrom } else { & "$PSScriptRoot\install_models_windows.ps1" } }
 }
 
 # 4. demo folders

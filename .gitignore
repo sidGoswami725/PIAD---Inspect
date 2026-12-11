@@ -8,12 +8,12 @@ __pycache__/
 # Secrets / local settings (copy .env.example to .env and edit; never commit it)
 .env
 
-# Model weights (about 3 GB): downloaded by scripts/download_models_windows.ps1 from the GitHub Release
+# Model weights (about 3 GB): installed from the Google Drive copy of industrial-models by scripts/install_models.py
 # (industrial-models/README.md). The model configurations, registry, thresholds and checksum manifest are tracked.
 industrial-models/checkpoints/
 industrial-models/pretrained/
-industrial-models/_downloads/
-# release build output (model archives for the GitHub Release)
+industrial-models/_incoming/
+# build output
 dist/
 
 # PIAD dataset (if placed or linked inside the project) and the demo images copied from it (licence unclear)

@@ -11,9 +11,9 @@ decision for the project authors.
 | Asset | Status |
 |---|---|
 | **PIAD dataset** (Yang, Cao, Bai, Su, Tagliasacchi: "PIAD: Pose and Illumination agnostic Anomaly Detection", CVPR 2025, pp. 4734–4743; https://kaichen-yang.github.io/piad) | **No licence found.** No PIAD image is included. The demo folders are rebuilt from the user's own copy (`scripts/restore_demo_folders.py`). The files `data/demo/*.manifest.csv` and `industrial-models/predictions/*/image_scores.csv` list dataset-relative file names and model scores only. |
-| Trained checkpoints (fitted on PIAD; the PatchCore memory banks are features of PIAD training images) | Not in the Git repository; offered as archives on the project's GitHub Release for reproducing its results. No PIAD licence was found, so the terms for redistributing models trained on it are unclear (see `industrial-models/README.md`). |
+| Trained checkpoints (fitted on PIAD; the PatchCore memory banks are features of PIAD training images) | Not in the Git repository; shared separately (Google Drive copy of `industrial-models`) for reproducing its results. No PIAD licence was found, so the terms for redistributing models trained on it are unclear (see `industrial-models/README.md`). |
 
-## Pretrained weights (included in the model archive `piad-models-efficientad-and-pretrained.zip`, unchanged)
+## Pretrained weights (included unchanged in the Google Drive copy of `industrial-models`, folder `pretrained/`)
 
 | Asset | Licence | Source |
 |---|---|---|

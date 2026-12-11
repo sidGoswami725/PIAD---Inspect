@@ -119,7 +119,7 @@ What it does, step by step (the same commands can be run by hand):
 .\.venv\Scripts\python.exe -m pip install --require-hashes --no-deps -r requirements-windows-service.lock.txt
 .\.venv\Scripts\python.exe -m pip install -e . --no-deps
 .\.venv\Scripts\python.exe -m pip check
-.\.venv\Scripts\python.exe scripts\download_models.py          # model weights (section 5)
+.\.venv\Scripts\python.exe scripts\install_models.py --from "$HOME\Downloads"   # model weights (section 5)
 ```
 
 | Lock file | Contents |
@@ -142,26 +142,28 @@ Expected: `2.14.0+cpu False`.
 ## 5. Model weights
 
 The 34 weight files (32 trained checkpoints and 2 pretrained networks, 3.1 GB) live in `industrial-models\checkpoints`
-and `industrial-models\pretrained`. They are too large for the Git repository and are published as three archives on
-the project's GitHub Release `models-v1`. The installer downloads them; by hand:
+and `industrial-models\pretrained`. They are too large for the Git repository; a complete copy of the
+`industrial-models` folder is shared on Google Drive (link in the README, "Running on another PC"). Download the whole
+folder (Google Drive gives one or more `.zip` files; they do not need to be extracted) and pass the folder that holds
+the download to the installer (`install_windows.ps1 -ModelsFrom "$HOME\Downloads"`), or by hand:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\download_models_windows.ps1
+powershell -ExecutionPolicy Bypass -File scripts\install_models_windows.ps1 -From "$HOME\Downloads"
 ```
 
-- It downloads only what is missing or wrong, checks each archive against its SHA-256
-  (`industrial-models\release_assets.json`) before opening it, checks every installed file against
-  `industrial-models\MODEL_FILES.sha256` and marks the 32 trained checkpoints **read-only** (the application refuses
-  writable checkpoints). An interrupted download resumes when the command is run again.
+- It installs only what is missing or wrong: it finds the 34 files below the given folder (plain or inside the `.zip`
+  files), checks each against `industrial-models\MODEL_FILES.sha256` before copying it, and marks the 32 trained
+  checkpoints **read-only** (the application refuses writable checkpoints).
 - Expected last line: `OK: all 34 model files in ...\industrial-models are present and verified; checkpoints are read-only.`
-- No internet on this PC: download the three `.zip` files from the release page on another computer, copy them into a
-  folder, then `scripts\download_models_windows.ps1 -FromDir <that folder>` (the installer: `-ModelsFromDir`).
-- Another installation already has them: `scripts\download_models_windows.ps1 -Bundle <its industrial-models folder>`.
+- Files reported missing: the download is incomplete (Google Drive splits large folders into several `.zip` files);
+  download all parts into the same folder and run it again.
+- No internet on this PC: download on another computer and copy the download (or another installation's
+  `industrial-models` folder) over on a USB disk; use that folder with `-From`.
 
 Check the installed files at any time (changes nothing):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\download_models_windows.ps1 -Verify
+powershell -ExecutionPolicy Bypass -File scripts\install_models_windows.ps1 -Verify
 ```
 
 Never edit `industrial-models\configs\model_registry.yaml` or the checkpoint files. The registry still contains three
@@ -392,10 +394,10 @@ actuator command, the database is closed. Then it stops the cloud service. A cle
 | `Python environment not found: ...\.venv\Scripts\python.exe` | Not installed yet | `powershell -ExecutionPolicy Bypass -File scripts\install_windows.ps1` |
 | pip: `No matching distribution found for torch==2.14.0+cpu` | No internet, or a proxy blocks download.pytorch.org | Connect and run the installer again |
 | `check`: `[FAIL] lock ...: ... differ` | Packages changed by hand | Run the installer again (it reinstalls the pinned versions) |
-| `check`: `[FAIL] model registry and checkpoints: ... writable` | A checkpoint lost its read-only flag | `powershell -ExecutionPolicy Bypass -File scripts\download_models_windows.ps1` (sets it again; downloads nothing) |
-| `check`: `[FAIL] model registry and checkpoints: ... SHA-256 changed / missing` or `[FAIL] pretrained networks` | Damaged or missing model file | `scripts\download_models_windows.ps1` (replaces only the damaged or missing files) |
-| Model download: `HTTP Error 404` | The archives are not (yet) on the release page, or a wrong `PIAD_MODELS_BASE_URL` | Check https://github.com/sidGoswami725/PIAD---Inspect/releases/tag/models-v1; or use `-FromDir` / `-Bundle` (section 5) |
-| Model download: `SHA-256 ... differs` | Corrupted download | Delete `industrial-models\_downloads` and run it again |
+| `check`: `[FAIL] model registry and checkpoints: ... writable` | A checkpoint lost its read-only flag | `powershell -ExecutionPolicy Bypass -File scripts\install_models_windows.ps1` (sets it again; copies nothing) |
+| `check`: `[FAIL] model registry and checkpoints: ... SHA-256 changed / missing` or `[FAIL] pretrained networks` | Damaged or missing model file | `scripts\install_models_windows.ps1 -From <folder with the Google Drive download>` (replaces only the damaged or missing files) |
+| `install_models`: `FAIL missing: checkpoints/...` | The Google Drive download is incomplete or `-ModelsFrom` / `-From` points to the wrong folder | Download every `.zip` part of the `industrial-models` folder into one folder and pass that folder |
+| `install_models`: `skipped ... (SHA-256 differs ...)` or `not a readable .zip` | A damaged or unfinished Google Drive download | Download that `.zip` part again and run it again |
 | `check`: folder root 'piad' (PIAD dataset) missing; no **Mixed demo line** button | Dataset not set up (optional) | Section 6 (`$env:PIAD_DATASET_ROOT`), then section 7 |
 | `check`: `[WARN] demo folder ...: missing` | Demo images not restored (Demo Mode unavailable; everything else works) | Sections 6 and 7 |
 | `check`: `[FAIL] demo folder ...: changed` | A demo image differs from its manifest | Run `scripts\restore_demo_folders.py` again (section 7) |
@@ -500,7 +502,7 @@ Stop the application before running these (the model tests load the models thems
 powershell -ExecutionPolicy Bypass -File scripts\test_windows.ps1                # automated tests (pytest)
 powershell -ExecutionPolicy Bypass -File scripts\test_windows.ps1 -Models        # real models on the CPU vs stored scores
 powershell -ExecutionPolicy Bypass -File scripts\test_windows.ps1 -RealModels    # pytest incl. the real-model tests
-powershell -ExecutionPolicy Bypass -File scripts\download_models_windows.ps1 -Verify      # model checksums
+powershell -ExecutionPolicy Bypass -File scripts\install_models_windows.ps1 -Verify       # model checksums
 powershell -ExecutionPolicy Bypass -File scripts\check_windows.ps1               # full pre-start check
 ```
 

@@ -87,8 +87,8 @@ There is no separate frontend server: the backend serves the dashboard. Everythi
 |---|---|---|
 | Python | 3.10.11 (`winget install --id Python.Python.3.10 --version 3.10.11 --scope user`) | 3.10 |
 | Hardware | any x86-64 CPU, 16 GB RAM (the system uses about 4.4 GB) | NVIDIA GPU with CUDA 13 driver, 16 GB RAM |
-| Disk | about 2 GB (Python packages) + 3.1 GB (model weights; 1.6 GB more while an archive is unpacked) | about 7 GB + 3.1 GB |
-| Internet | for the installation only (Python packages, model weights) | same |
+| Disk | about 2 GB (Python packages) + 3.1 GB (model weights) + 3.1 GB for the Google Drive download (can be deleted after installation) | about 7 GB + 3.1 GB + 3.1 GB |
+| Internet | for the installation only (Python packages; the model folder from Google Drive) | same |
 | Dataset | optional: the PIAD dataset for Demo Mode and the demo folders (supplied separately, [docs/MODEL_SETUP.md](docs/MODEL_SETUP.md#2-the-piad-dataset)) | same |
 | Browser | Chrome or Edge | Chrome or Firefox |
 
@@ -98,9 +98,10 @@ All commands are PowerShell, run **inside this folder** (the one that contains `
 detail and the measured CPU performance: [docs/WINDOWS_SETUP.md](docs/WINDOWS_SETUP.md).
 
 ```powershell
-# 1. one-time installation: Python environment, packages (CPU-only PyTorch), model weights (download + SHA-256
-#    check, about 3.1 GB), demo images if the PIAD dataset is available, checks
-powershell -ExecutionPolicy Bypass -File scripts\install_windows.ps1
+# 1. one-time installation: Python environment, packages (CPU-only PyTorch), model weights (from the industrial-models
+#    folder downloaded from Google Drive, SHA-256 checked, about 3.1 GB), demo images if the PIAD dataset is available,
+#    checks. -ModelsFrom = the folder where the Google Drive download is (see "Running on another PC")
+powershell -ExecutionPolicy Bypass -File scripts\install_windows.ps1 -ModelsFrom "$HOME\Downloads"
 
 # 2. start (or double-click scripts\start_windows.cmd); opens http://127.0.0.1:8000/app/
 powershell -ExecutionPolicy Bypass -File scripts\start_windows.ps1
@@ -122,7 +123,7 @@ depends on the computer it was made on: all paths are relative to the folder you
 - Python **3.10.11** (PowerShell): `winget install --id Python.Python.3.10 --version 3.10.11 --scope user`
   (or the installer from python.org; tick "py launcher"). Other Python versions are not supported.
 - Git (optional; you can download the ZIP instead): `winget install --id Git.Git`
-- About 6 GB of free disk space and an internet connection for the installation. Chrome or Edge.
+- About 9 GB of free disk space and an internet connection for the installation. Chrome or Edge.
 
 **2. Get the code**
 
@@ -136,23 +137,33 @@ Without Git: on the GitHub page choose **Code > Download ZIP**, extract it, open
 (the one that contains `scripts\`) and unblock the downloaded scripts once:
 `Get-ChildItem -Recurse | Unblock-File`
 
-**3. Install** (once; most of the time is the 3.1 GB model download)
+**3. Download the model folder from Google Drive** (about 3.1 GB)
+
+The trained models are too large for GitHub, so the complete `industrial-models` folder (weights included) is on
+Google Drive:
+
+**Google Drive link: _to be added by the repository owner_**
+
+Open the link and download the whole `industrial-models` folder. Google Drive delivers it as one or more `.zip` files
+(it may warn that it cannot virus-scan large files; download anyway). Leave them where they are, for example in your
+`Downloads` folder; they do not need to be extracted.
+
+**4. Install** (once; mostly waiting for the Python packages, about 1 GB)
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\install_windows.ps1
+powershell -ExecutionPolicy Bypass -File scripts\install_windows.ps1 -ModelsFrom "$HOME\Downloads"
 ```
 
-This creates `.venv`, installs the packages (CPU-only PyTorch, no GPU needed), downloads the model weights
-(about 3.1 GB, from the GitHub Release `models-v1`) into `industrial-models\`, checks every file's SHA-256 and runs
-the pre-start checks. It can be run again safely; finished steps are skipped.
+`-ModelsFrom` is the folder that holds the Google Drive download (the `.zip` files, or the extracted
+`industrial-models` folder). The installer creates `.venv`, installs the packages (CPU-only PyTorch, no GPU needed),
+finds the 34 model files in the download, checks each against its SHA-256, copies them into `industrial-models\` of
+this project and runs the pre-start checks. It can be run again safely; finished steps are skipped. Afterwards the
+Google Drive download can be deleted.
 
-- **No internet / slow connection:** copy the three model archives (`piad-models-*.zip`) from another computer onto
-  a USB stick and run `powershell -ExecutionPolicy Bypass -File scripts\install_windows.ps1 -ModelsFromDir E:\models`
-  (use your folder). The archives are checked the same way.
-- If the model download fails with "404", the archives have not been attached to the GitHub Release yet; ask the
-  repository owner for them and use `-ModelsFromDir`.
+- If it reports model files as missing, the download is incomplete: Google Drive splits large folders into several
+  `.zip` files; make sure all of them were downloaded into that folder, and run the same command again.
 
-**4. (Optional) Add the PIAD dataset** — only needed for Demo Mode and the `piad` image folder. Get it from its
+**5. (Optional) Add the PIAD dataset** — only needed for Demo Mode and the `piad` image folder. Get it from its
 authors ([docs/MODEL_SETUP.md](docs/MODEL_SETUP.md#2-the-piad-dataset)), put it at `data\PIAD_dataset` (it must
 contain `Real\` and `Sim\`), or copy `.env.example` to `.env` and set `PIAD_DATASET_ROOT` there. Then rebuild the demo
 images:
@@ -164,7 +175,7 @@ images:
 Without the dataset everything else works: uploads, live camera, watched folders, history, analytics, exports and
 the assistant.
 
-**5. Start, use, stop**
+**6. Start, use, stop**
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\start_windows.ps1   # or double-click scripts\start_windows.cmd
@@ -174,7 +185,7 @@ The first start takes about 2 minutes (30 models are loaded). Then open **http:/
 Edge. To stop: `powershell -ExecutionPolicy Bypass -File scripts\stop_windows.ps1` (or double-click
 `scripts\stop_windows.cmd`).
 
-**6. Check the installation** (optional): `powershell -ExecutionPolicy Bypass -File scripts\test_windows.ps1`.
+**7. Check the installation** (optional): `powershell -ExecutionPolicy Bypass -File scripts\test_windows.ps1`.
 Problems: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md). Linux with an NVIDIA GPU:
 [Linux with an NVIDIA GPU](#linux-with-an-nvidia-gpu).
 
@@ -188,7 +199,6 @@ the variables in the shell. No variable is required.
 |---|---|---|
 | `PIAD_DATASET_ROOT` | the PIAD dataset folder (contains `Real` and `Sim`) | `data/PIAD_dataset`; the Windows scripts also look for `..\PIAD_dataset` |
 | `PIAD_MODELS_DIR` | the model folder | `industrial-models` |
-| `PIAD_MODELS_BASE_URL` | download the model archives from a mirror instead of the GitHub Release | not set |
 | `PIAD_APP_DATA_DIR` | where databases, images, heatmaps and logs are stored | `data/app` |
 | `PIAD_EDGE_DEVICE`, `PIAD_INFER_DEVICE` | torch device of the edge model / cloud service | `cuda`; the Windows scripts set `cpu` |
 | `PIAD_LOG_LEVEL` | log level | `INFO` |
@@ -203,7 +213,7 @@ Main configuration files:
 | `configs/dataset/piad.yaml` | dataset location |
 | `industrial-models/configs/` | model configurations and the immutable model registry ([industrial-models/README.md](industrial-models/README.md)) |
 
-Do not edit anything in `industrial-models/` except by the download script: the model integrity checks and the routing
+Do not edit anything in `industrial-models/` except by the model installation script: the model integrity checks and the routing
 thresholds depend on it.
 
 ## Inspection assistant
@@ -272,12 +282,12 @@ More: [docs/RUN_SYSTEM.md](docs/RUN_SYSTEM.md) and [docs/WINDOWS_SETUP.md](docs/
 
 | What | Where | Notes |
 |---|---|---|
-| 32 trained checkpoints (EfficientAD-S pilot, PatchCore Real and Sim) + 2 pretrained networks | `industrial-models/checkpoints/`, `industrial-models/pretrained/` (3.1 GB) | Too large for Git: downloaded from the GitHub Release [`models-v1`](https://github.com/sidGoswami725/PIAD---Inspect/releases/tag/models-v1) by `scripts/download_models.py` (Windows: `scripts\download_models_windows.ps1`, run by the installer). Verified by SHA-256 against `industrial-models/MODEL_FILES.sha256`; checkpoints must be read-only. |
+| 32 trained checkpoints (EfficientAD-S pilot, PatchCore Real and Sim) + 2 pretrained networks | `industrial-models/checkpoints/`, `industrial-models/pretrained/` (3.1 GB) | Too large for Git: a complete copy of `industrial-models` is shared on Google Drive (link in [Running on another PC](#running-on-another-pc-from-github)); installed from the download by `scripts/install_models.py --from <folder>` (Windows: `scripts\install_windows.ps1 -ModelsFrom <folder>`). Verified by SHA-256 against `industrial-models/MODEL_FILES.sha256`; checkpoints must be read-only. |
 | Model configurations, registry, thresholds, checksums | `industrial-models/configs/`, `evaluation/`, `predictions/` | in the repository; never edit |
 | PIAD dataset | `data/PIAD_dataset` or `PIAD_DATASET_ROOT` | optional; read-only; not redistributed (no licence found) |
 | Demo images | `data/demo/mixed-line-v1/`, `parts-line-v1/`, `parts-faults-v1/` | rebuilt from the dataset by `scripts/restore_demo_folders.py` (only the manifests are in Git) |
 
-Model list, preprocessing, thresholds and the download options (offline copy, mirror, verify only):
+Model list, preprocessing, thresholds and the installation options (verify only, copying by hand):
 [industrial-models/README.md](industrial-models/README.md). Dataset and demo images: [docs/MODEL_SETUP.md](docs/MODEL_SETUP.md).
 
 ## Linux with an NVIDIA GPU
@@ -289,7 +299,7 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -c requirements.lock.txt -r requirements-models.lock.txt
 .venv/bin/python -m pip install --require-hashes --no-deps -r requirements-service.lock.txt
 .venv/bin/python -m pip install -e . --no-deps
-.venv/bin/python scripts/download_models.py
+.venv/bin/python scripts/install_models.py --from ~/Downloads   # the industrial-models folder from Google Drive
 ln -s /path/to/PIAD_dataset data/PIAD_dataset            # optional: Demo Mode
 .venv/bin/python scripts/restore_demo_folders.py         # optional: Demo Mode
 scripts/demo.sh check && scripts/demo.sh up demo
@@ -317,8 +327,8 @@ On Linux: `.venv/bin/python -m pytest` (add `PIAD_GPU_TESTS=1` for the real-mode
 | Symptom | First thing to try |
 |---|---|
 | `running scripts is disabled on this system` | use `powershell -ExecutionPolicy Bypass -File ...` as shown |
-| `[FAIL] model registry and checkpoints` or `[FAIL] pretrained networks` | `scripts\download_models_windows.ps1` (it downloads only what is missing or wrong); `-Verify` only checks |
-| Model download fails | check the internet connection and run it again (it resumes); or download the three archives from the release page by hand and use `-FromDir <folder>` |
+| `[FAIL] model registry and checkpoints` or `[FAIL] pretrained networks` | `scripts\install_models_windows.ps1 -From <folder with the Google Drive download>` (it installs only what is missing or wrong); `-Verify` only checks |
+| Model files missing after `-ModelsFrom` | the Google Drive download is incomplete: download every `.zip` part of the `industrial-models` folder into that folder and run it again |
 | Mixed demo line not shown / `piad` folder unavailable | the PIAD dataset is not set up: put it at `data\PIAD_dataset` or set `PIAD_DATASET_ROOT` (in `.env` on Windows), then `.venv\Scripts\python.exe scripts\restore_demo_folders.py` |
 | `[FAIL] backend port 8000: in use` | `scripts\status_windows.ps1`, then `scripts\stop_windows.ps1` |
 | Status bar shows `cloud: unreachable` | `scripts\demo_windows.ps1 cloud-start demo`; uncertain images are held for REVIEW meanwhile |
@@ -356,12 +366,12 @@ dataset have their own terms: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 ```
 README.md, THIRD_PARTY_NOTICES.md, RELEASE_VERIFICATION.md, .env.example
 industrial-models/  model assets: configs + immutable registry, thresholds (evaluation/, predictions/), checksums,
-                    release_assets.json; checkpoints/ and pretrained/ are downloaded (git-ignored)
+                    checkpoints/ and pretrained/ come from the Google Drive copy (git-ignored)
 configs/      YAML configuration: app (default + Windows CPU timing), cloud service, dataset
 src/piad_ec/  Python package: app (backend + dashboard in app/static), inference_service (cloud), service (decisions),
               acquisition, assistant (rule-based), ops (operator tool), predict + inference (models)
 scripts/      Windows: *_windows.ps1 / .cmd, verify_*_windows.py; Linux: demo.sh, run_*.sh;
-              download_models.py, build_model_release.py, restore_demo_folders.py, 30_system_e2e.py
+              install_models.py, restore_demo_folders.py, 30_system_e2e.py
 data/demo/    demo-folder manifests; data/app/ = runtime data (git-ignored)
 docs/         guides: WINDOWS_SETUP, INSTALLATION, MODEL_SETUP, RUN_SYSTEM, END_TO_END_TESTING, CAMERA_SETUP,
               ASSISTANT_GUIDE, TROUBLESHOOTING

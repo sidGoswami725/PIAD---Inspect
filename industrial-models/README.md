@@ -10,44 +10,36 @@ absolute path, so the project works wherever it is cloned. To keep the weights s
 
 ## Installing the weights
 
-The weights are about 3.1 GB. That is too large for the Git repository (GitHub refuses files over 100 MB in Git
-history, and 17 of these files are bigger), so they are published as three archives on the project's GitHub Release
-[`models-v1`](https://github.com/sidGoswami725/PIAD---Inspect/releases/tag/models-v1). `scripts\install_windows.ps1`
-downloads them automatically. To do it yourself:
+The weights are about 3.1 GB (34 files). That is too large for the Git repository (GitHub refuses files over 100 MB,
+and 17 of these files are bigger), so a **complete copy of this folder, weights included, is shared on Google
+Drive**; the link is in the main [README](../README.md#running-on-another-pc-from-github).
+
+1. Download the `industrial-models` folder from Google Drive. Google Drive delivers a large folder as one or more
+   `.zip` files; you do not need to extract them.
+2. Install it (the folder or the `.zip` files can be anywhere, for example in `Downloads`):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\download_models_windows.ps1            # Windows
+powershell -ExecutionPolicy Bypass -File scripts\install_windows.ps1 -ModelsFrom "$HOME\Downloads"          # during installation
+powershell -ExecutionPolicy Bypass -File scripts\install_models_windows.ps1 -From "$HOME\Downloads"         # weights only
 ```
 
 ```bash
-.venv/bin/python scripts/download_models.py                                              # Linux
+.venv/bin/python scripts/install_models.py --from ~/Downloads                                          # Linux
 ```
 
-| Archive | Contents | Size |
-|---|---|---|
-| `piad-models-patchcore-real.zip` | PatchCore checkpoints, 14 Real categories | 1.60 GB |
-| `piad-models-patchcore-sim.zip` | PatchCore checkpoints, 16 Sim categories | 1.24 GB |
-| `piad-models-efficientad-and-pretrained.zip` | EfficientAD-S checkpoints (2 categories), Wide-ResNet-50-2 backbone, EfficientAD-S teacher | 0.33 GB |
-
-The script checks each archive against the SHA-256 in [`release_assets.json`](release_assets.json) before opening it,
-checks each of the 34 files against [`MODEL_FILES.sha256`](MODEL_FILES.sha256), and makes the trained checkpoints
-read-only (the registry refuses writable checkpoints). It can be repeated safely; a broken download resumes. Expected
-last line:
+The script finds the 34 files below the given folder by their path inside `industrial-models` (`checkpoints/...`,
+`pretrained/...`), in plain folders or inside the `.zip` files, so it does not matter how the download was saved or
+extracted. Each file is checked against [`MODEL_FILES.sha256`](MODEL_FILES.sha256) before it is installed, and the
+trained checkpoints are made read-only (the registry refuses writable checkpoints). It can be repeated safely.
+Expected last line:
 
 ```
 OK: all 34 model files in ...\industrial-models are present and verified; checkpoints are read-only.
 ```
 
-Other ways to install the same files (same checks):
-
-| Situation | Command |
-|---|---|
-| The three archives were downloaded by hand (browser, USB disk) into a folder | `scripts\download_models_windows.ps1 -FromDir <folder>` |
-| Another installation already has the files (a folder with `checkpoints\` and `pretrained\`) | `scripts\download_models_windows.ps1 -Bundle <its industrial-models folder>` |
-| A mirror or a local test server | `scripts\download_models_windows.ps1 -BaseUrl <url>` or `PIAD_MODELS_BASE_URL` |
-| Only check the installed files | `scripts\download_models_windows.ps1 -Verify` |
-
-Maintainers rebuild the archives (reproducible: same files, same SHA-256) with `python scripts/build_model_release.py`.
+Instead, you can also copy the downloaded folder's `checkpoints\` and `pretrained\` into this folder by hand and run
+`scripts\install_models_windows.ps1` without `-From`: it then only verifies the files and sets them read-only. To check
+an installation at any time: `scripts\install_models_windows.ps1 -Verify`.
 
 ## Folder layout
 
@@ -55,7 +47,6 @@ Maintainers rebuild the archives (reproducible: same files, same SHA-256) with `
 industrial-models/
 ├── README.md                     this file
 ├── MODEL_FILES.sha256            SHA-256 of the 34 weight files (paths relative to this folder)
-├── release_assets.json           the GitHub Release archives: URL, size, SHA-256, file list
 ├── configs/
 │   ├── patchcore.yaml            PatchCore model configuration (backbone, layers, coreset ratio, image size)
 │   ├── patchcore_serving.yaml    how the cloud "serve-v1" entries were derived from the baselines (documentation)
@@ -65,8 +56,8 @@ industrial-models/
 │   └── model_registry.yaml       IMMUTABLE registry: the 5 model entries the application uses
 ├── evaluation/<run>/results.json         stored decision thresholds (tau) per category
 ├── predictions/<run>/image_scores.csv    stored per-image scores (validation scores, reference scores)
-├── checkpoints/                  trained checkpoints        (downloaded; git-ignored)
-└── pretrained/                   pretrained networks        (downloaded; git-ignored)
+├── checkpoints/                  trained checkpoints        (from the Google Drive copy; git-ignored)
+└── pretrained/                   pretrained networks        (from the Google Drive copy; git-ignored)
 ```
 
 ## The models

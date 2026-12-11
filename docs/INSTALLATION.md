@@ -63,11 +63,12 @@ location or on your user name.
 
 ## 4. Model weights
 
-Download and verify the 34 weight files (about 3.1 GB, from the project's GitHub Release) into `industrial-models/`
+Download the `industrial-models` folder from Google Drive (link in the README; about 3.1 GB, one or more `.zip` files)
+and install and verify its 34 weight files into `industrial-models/`
 ([MODEL_SETUP.md, section 1](MODEL_SETUP.md#1-model-weights)):
 
 ```bash
-.venv/bin/python scripts/download_models.py
+.venv/bin/python scripts/install_models.py --from ~/Downloads     # the folder holding the download
 ```
 
 Expected last line: `OK: all 34 model files in .../industrial-models are present and verified; checkpoints are read-only.`
@@ -124,6 +125,6 @@ Start the system: [RUN_SYSTEM.md](RUN_SYSTEM.md).
 | `pip` cannot find `torch==2.14.0+cu130` | The PyTorch index is in `requirements-models.lock.txt`; run the second install command exactly as shown, with internet access. |
 | `torch.cuda.is_available()` prints `False` | Install or update the NVIDIA driver; check with `nvidia-smi`. |
 | `check`: `[FAIL] lock requirements…: … differ` | Re-run the install command shown in its `fix:` line. Do not upgrade packages by hand. |
-| `check`: `[FAIL] model registry and checkpoints` / `pretrained networks` | `.venv/bin/python scripts/download_models.py` ([MODEL_SETUP.md, section 1](MODEL_SETUP.md#1-model-weights)). |
+| `check`: `[FAIL] model registry and checkpoints` / `pretrained networks` | `.venv/bin/python scripts/install_models.py --from <downloaded industrial-models folder>` ([MODEL_SETUP.md, section 1](MODEL_SETUP.md#1-model-weights)). |
 | `check`: folder root 'piad' (PIAD dataset) missing | Optional; [MODEL_SETUP.md, section 2](MODEL_SETUP.md#2-the-piad-dataset). |
 | More | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |

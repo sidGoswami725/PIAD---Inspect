@@ -1,6 +1,6 @@
 # Pinned pretrained backbones (Phase 3A). NOTHING here is downloaded implicitly: the adapters build backbones with
 # pre_trained=False and load ONLY a local file whose SHA-256 matches. The files are installed with the trained
-# checkpoints by scripts/download_models.py (industrial-models/README.md). local_path "models/<...>" = inside
+# checkpoints by scripts/install_models.py (industrial-models/README.md). local_path "models/<...>" = inside
 # industrial-models/ (piad_ec.model_path). resnet18.tv_in1k is not used by the released models and is not shipped.
 # Evidence (2026-11-08): Hugging Face model API metadata (revision, file size, LFS SHA-256, licence tag);
 # timm 1.0.31 pretrained_cfg (origin https://github.com/pytorch/vision, ImageNet mean/std).

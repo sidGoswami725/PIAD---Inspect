@@ -86,7 +86,7 @@ Expected (measured): seven `OK` lines and `ALL CHECKS PASSED`. It may also be ru
   Without `--quick`, it recomputes the SHA-256 of every registered model file.
 - **Expected:** `[OK  ] model registry and checkpoints: 3 registered models (SHA-256 verified)`.
 - **Pass if:** that line is `[OK  ]` and says `SHA-256 verified`.
-- **If it fails:** the line lists the problem file. Run `.venv/bin/python scripts/download_models.py` (it replaces
+- **If it fails:** the line lists the problem file. Run `.venv/bin/python scripts/install_models.py --from <downloaded industrial-models folder>` (it replaces
   only missing or damaged files). Never edit `industrial-models/configs/model_registry.yaml`.
 
 ### Test 3. Backend start-up

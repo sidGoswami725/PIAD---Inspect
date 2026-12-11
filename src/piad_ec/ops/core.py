@@ -151,7 +151,8 @@ def _venv_python() -> str:
     return r".venv\Scripts\python.exe" if WINDOWS else ".venv/bin/python"
 
 
-_WIN_TEXT = (("python scripts/download_models.py", r"scripts\download_models_windows.ps1"),
+_WIN_TEXT = (("python scripts/install_models.py --from", r"scripts\install_models_windows.ps1 -From"),
+             ("python scripts/install_models.py", r"scripts\install_models_windows.ps1"),
              ("scripts/demo.sh", r"scripts\demo_windows.ps1"),
              (".venv/bin/pip install", r".venv\Scripts\python.exe -m pip install"),
              (".venv/bin/python scripts/", r".venv\Scripts\python.exe scripts\\"),
@@ -317,7 +318,7 @@ def check(*, app_config: str = "configs/app/default.yaml", cloud_config: str = "
             add("model registry and checkpoints", "ok" if not bad else "fail",
                 f"{len(ids)} registered models" + (" (SHA-256 verified)" if verify_checkpoints else " (hashes not checked: --quick)")
                 + (f"; problems: {bad}" if bad else ""),
-                "install the model weights: python scripts/download_models.py (industrial-models/README.md)" if bad else "")
+                "install the model weights: python scripts/install_models.py --from <downloaded industrial-models folder> (industrial-models/README.md)" if bad else "")
         except Exception as e:  # noqa: BLE001
             add("model registry and checkpoints", "fail", f"{type(e).__name__}: {e}")
         try:                                               # release: the pretrained networks the models are built on
@@ -327,7 +328,7 @@ def check(*, app_config: str = "configs/app/default.yaml", cloud_config: str = "
             need = ("wide_resnet50_2.tv_in1k", "efficientad_teacher_s")
             gone = [wts[k]["local_path"] for k in need if not model_path(wts[k]["local_path"]).is_file()]
             add("pretrained networks", "ok" if not gone else "fail", f"{len(need)} files" + (f"; missing {gone}" if gone else " present"),
-                "install the model weights: python scripts/download_models.py (industrial-models/README.md)" if gone else "")
+                "install the model weights: python scripts/install_models.py --from <downloaded industrial-models folder> (industrial-models/README.md)" if gone else "")
         except Exception as e:  # noqa: BLE001
             add("pretrained networks", "fail", f"{type(e).__name__}: {e}")
         try:
