@@ -520,7 +520,7 @@ invariants and crash recovery. Report: `data\app\_verification\pipeline-<time>.j
 | Run | Result |
 |---|---|
 | `pytest` (whole suite, application stopped) | **350 passed, 0 failed, 5 skipped** |
-| Fresh Git clone in a new folder: `install_windows.ps1` | packages installed; 3 model archives downloaded (from a local copy of the release files), SHA-256-checked, 34 files installed; pre-start checks 0 failed |
+| Fresh Git clone in a new folder: `install_windows.ps1` | packages installed; the separate `industrial-models` folder merged into the project folder: 34 model files SHA-256-verified, checkpoints read-only; pre-start checks 0 failed; also checked with the folder next to the project |
 | Fresh clone, application (`start_windows.ps1`) | ready in 119 s without the dataset; dashboard pages rendered in headless Chrome; upload, stream (36 images, 0 SYSTEM FAILURE), live pacing (applied while running; invalid value refused), Demo Mode (per-image categories), history, analytics, CSV / ZIP export, deletion and the rule-based assistant all checked |
 | `-Models` on the fresh clone (`--edge-limit 40`) | EfficientAD-S within 1e-4 (largest 1.38e-5); PatchCore 30/30 categories loaded and self-checked; PatchCore scores vs stored GPU scores: 3 of 40 slightly over the strict 1e-5 (largest 1.34e-5, the known CPU/GPU rounding difference of section 16; no decision affected) |
 | `-Pipeline` on the fresh clone | started (134 s) and the Parts line passed (36 inspections, 12 escalated, 0 SYSTEM FAILURE); stopped before the outage, timeout and recovery steps |

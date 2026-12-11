@@ -9,10 +9,13 @@ The release was committed, then **cloned with Git into a new, empty folder** who
 dataset. Everything below ran inside that clone, on Windows 11 (Intel Core i5-1135G7, 16 GB RAM, no GPU, Python
 3.10.11):
 
-1. `scripts\install_windows.ps1`: new `.venv`, all packages from the Windows lock files, then the model weights
-   downloaded by `scripts\download_models.py` from a **local web server holding the three release archives** (standing
-   in for the GitHub Release, through `PIAD_MODELS_BASE_URL`; the archives are byte-identical to the ones published,
-   SHA-256 in `industrial-models/release_assets.json`).
+1. `scripts\install_windows.ps1`: new `.venv`, all packages from the Windows lock files, then the model weights. The
+   weights are distributed as a separate `industrial-models` folder (48 files, 3.0 GB). The final method was checked
+   twice on the clone with its weights removed: (a) the folder copied **into** the project folder (merged) and
+   `install_windows.ps1` run with no options; (b) the folder placed **next to** the project folder and
+   `scripts\install_models.py` run with no options (it copied the 34 files in). The application's other checks below
+   were run earlier on the same clone with the same 34 files (identical SHA-256), installed through an earlier
+   download mechanism that was then replaced.
 2. First **without the PIAD dataset** (the clone's parent folder has none), then with `PIAD_DATASET_ROOT` pointing to
    a read-only copy for Demo Mode.
 
@@ -24,9 +27,10 @@ except the PIAD dataset in step 2 (not redistributable; optional).
 | Check | Result |
 |---|---|
 | Clone size | 4.8 MB, 195 files; no file over 300 KB; launchers (`.cmd`, `.ps1`) checked out with CRLF line endings |
-| Installer, first run | packages installed, `pip check` clean; 3 archives downloaded (1.60 + 1.24 + 0.33 GB), each SHA-256-checked, 34 files installed and verified, checkpoints read-only |
+| Installer with the model folder merged into the project folder | `all 34 model files are already installed with the right SHA-256`; checkpoints made read-only; 20 checks, 0 failed; then `start_windows.ps1`: ready in 116 s, 30 PatchCore categories, 2 edge models, stopped cleanly |
+| Model folder next to the project folder | `install_models.py` found it, installed 34 files, all verified, checkpoints read-only; the source folder unchanged |
 | Installer, first run, **found a bug** | without the dataset the pre-start check marked the missing demo images as `[FAIL]` and the installer stopped. Fixed (missing demo images are now a warning: Demo Mode is unavailable, everything else works) and verified |
-| Installer, second run | `all 34 model files are already installed with the right SHA-256; nothing to download`; checks: 20, 0 failed, 5 warnings (dataset, demo images, `data/images` not present) |
+| Installer, second run (earlier mechanism) | all 34 model files already installed; checks: 20, 0 failed, 5 warnings (dataset, demo images, `data/images` not present) |
 | Start without the dataset (`start_windows.ps1`) | ready in 119 s; 30 PatchCore categories, 2 EfficientAD-S edge models; summary `Assistant: rule-based (offline; no language model)` |
 | Dashboard in headless Chrome | Live inspection, Production overview, Inspection history, System health and Assistant pages render; no page claims a language model; a question asked through the Assistant page is answered (`built-in rules · stored data`) |
 | API feature check without the dataset | 23 of 23 passed: image upload (edge, then PatchCore), PatchCore-only category, history, detail with heatmaps, analytics, CSV and ZIP export, deletion (refused for a just-decided item, refused without confirmation, then done; item gone), assistant answers and refusals (SQL, secrets), no language-model endpoint |
@@ -46,8 +50,8 @@ except the PIAD dataset in step 2 (not redistributable; optional).
 
 ## Not verified
 
-- The download from the **real GitHub Release URL**: the archives had not been uploaded when this was written (see the
-  release notes / README). The same files were served from a local web server instead.
+- Downloading the model folder from its Google Drive share (the link is added by the owner after uploading); the
+  folder itself was checked file by file against `MODEL_FILES.sha256`.
 - Physical cameras (browser and device camera): implemented; only Chrome's synthetic camera is covered by the tests.
 - A second physical PC: the fresh clone ran on the development PC, in a separate folder with its own environment.
 - Linux/GPU installation of this release (the scripts and paths are shared; not re-run for this release).
