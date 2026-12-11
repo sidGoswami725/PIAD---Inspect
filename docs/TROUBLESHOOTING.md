@@ -138,7 +138,7 @@ The dashboard shows these messages on the Live page (Browser camera tab):
 |---|---|
 | `[FAIL] model registry and checkpoints: … problems: …` | A model file is missing or changed (SHA-256 differs). Install the files again: `.venv/bin/python scripts/download_models.py` (Windows: `scripts\download_models_windows.ps1`; it replaces only missing or damaged files; [MODEL_SETUP.md](MODEL_SETUP.md#1-model-weights)). Never edit `industrial-models/configs/model_registry.yaml` or the checkpoints. |
 | `[FAIL] pretrained networks: … missing` | The same command. |
-| `[FAIL] demo folders: no demo folders` or `[FAIL] demo folder parts-line-v1: … missing [...]` / `changed [...]` | Rebuild it from your PIAD copy: `.venv/bin/python scripts/restore_demo_folders.py` ([INSTALLATION.md](INSTALLATION.md#5-dataset-and-demo-images)). |
+| `[WARN] demo folder parts-line-v1: … missing [...]` (Demo Mode unavailable) or `[FAIL] demo folder …: changed [...]` | Rebuild it from your PIAD copy: `.venv/bin/python scripts/restore_demo_folders.py` ([INSTALLATION.md](INSTALLATION.md#5-dataset-and-demo-images)). |
 | folder root 'piad' (PIAD dataset) missing | The dataset is not at `data/PIAD_dataset` and `PIAD_DATASET_ROOT` is not set. The system still starts; only Demo Mode and the `piad` folder are unavailable. To use them: link the dataset (`ln -s /path/to/PIAD_dataset data/PIAD_dataset`) or set `PIAD_DATASET_ROOT` ([MODEL_SETUP.md](MODEL_SETUP.md#2-the-piad-dataset)). |
 | Live page: a folder shows `0 image(s) in this folder` | That folder has no images directly inside. Click into a sub-folder, for example `parts-line-v1`. |
 

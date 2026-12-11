@@ -83,4 +83,4 @@ If a line says `SHA-256 differs`, your dataset copy differs from the one the pro
 |---|---|
 | Model weights | `scripts/demo.sh check`: `[FAIL] model registry and checkpoints: … missing` or `[FAIL] pretrained networks: …`, with the fix `python scripts/download_models.py`. `up` refuses to start. |
 | PIAD dataset | `check`: the `piad` folder root is reported as missing. The system starts; Demo Mode and the `piad` folder are unavailable. |
-| Demo folders | `check`: `demo folder parts-line-v1: … missing [...]` with the fix `scripts/restore_demo_folders.py`. The **Mixed demo line** button is not shown. |
+| Demo folders | `check`: `[WARN] demo folder parts-line-v1: … missing [...]` with the fix `scripts/restore_demo_folders.py`. The system starts; the **Mixed demo line** button is not shown. |

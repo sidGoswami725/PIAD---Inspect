@@ -338,7 +338,9 @@ def check(*, app_config: str = "configs/app/default.yaml", cloud_config: str = "
                 "put the dataset at data/PIAD_dataset or set PIAD_DATASET_ROOT (docs/MODEL_SETUP.md)")
         for name, p in roots.items():
             add(f"folder root '{name}'", "ok" if Path(p).is_dir() else "warn", "available" if Path(p).is_dir() else "missing",
-                "" if Path(p).is_dir() else ".venv/bin/python scripts/restore_demo_folders.py" if name == "demo" else "check the path")
+                "" if Path(p).is_dir() else ".venv/bin/python scripts/restore_demo_folders.py" if name == "demo"
+                else "optional: the PIAD dataset (data/PIAD_dataset or PIAD_DATASET_ROOT, docs/MODEL_SETUP.md)" if name == "piad"
+                else "optional: create the folder to use it" if name == "images" else "check the path")
     demo = PROJECT_ROOT / "data" / "demo"
     mans = sorted(demo.glob("*.manifest.csv")) if demo.is_dir() else []
     if not mans:
@@ -349,9 +351,12 @@ def check(*, app_config: str = "configs/app/default.yaml", cloud_config: str = "
             rows = list(csv.DictReader(fh))
         missing = [r["file"] for r in rows if not (folder / r["file"]).is_file()]
         wrong = [r["file"] for r in rows if (folder / r["file"]).is_file() and hashlib.sha256((folder / r["file"]).read_bytes()).hexdigest() != r["sha256"]]
-        add(f"demo folder {folder.name}", "ok" if not (missing or wrong) else "fail",
-            f"{len(rows)} files" + (f"; missing {missing[:3]}" if missing else "") + (f"; changed {wrong[:3]}" if wrong else ""),
-            ".venv/bin/python scripts/restore_demo_folders.py (needs the PIAD dataset)" if missing or wrong else "")
+        # The demo images are rebuilt from the PIAD dataset, which is not redistributed: missing images only make Demo
+        # Mode unavailable (warning); an image that differs from its manifest is an error.
+        add(f"demo folder {folder.name}", "fail" if wrong else "warn" if missing else "ok",
+            f"{len(rows)} files" + (f"; missing {missing[:3]}" if missing else "") + (f"; changed {wrong[:3]}" if wrong else "")
+            + ("; Demo Mode needs these images" if missing and not wrong else ""),
+            ".venv/bin/python scripts/restore_demo_folders.py (needs the PIAD dataset, docs/MODEL_SETUP.md)" if missing or wrong else "")
     edge_dev, cloud_dev = _configured_devices(cfg, cloud_config)
     if not (edge_dev.startswith("cuda") or cloud_dev.startswith("cuda")):
         # CPU inference (PIAD_EDGE_DEVICE / PIAD_INFER_DEVICE = cpu, as set by the Windows scripts): no GPU is used, so

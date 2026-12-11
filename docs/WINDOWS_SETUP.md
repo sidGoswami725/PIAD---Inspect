@@ -397,7 +397,8 @@ actuator command, the database is closed. Then it stops the cloud service. A cle
 | Model download: `HTTP Error 404` | The archives are not (yet) on the release page, or a wrong `PIAD_MODELS_BASE_URL` | Check https://github.com/sidGoswami725/PIAD---Inspect/releases/tag/models-v1; or use `-FromDir` / `-Bundle` (section 5) |
 | Model download: `SHA-256 ... differs` | Corrupted download | Delete `industrial-models\_downloads` and run it again |
 | `check`: folder root 'piad' (PIAD dataset) missing; no **Mixed demo line** button | Dataset not set up (optional) | Section 6 (`$env:PIAD_DATASET_ROOT`), then section 7 |
-| `check`: `[FAIL] demo folder ...` | Demo images missing | Section 7 |
+| `check`: `[WARN] demo folder ...: missing` | Demo images not restored (Demo Mode unavailable; everything else works) | Sections 6 and 7 |
+| `check`: `[FAIL] demo folder ...: changed` | A demo image differs from its manifest | Run `scripts\restore_demo_folders.py` again (section 7) |
 | `check`: `[WARN] free memory (RAM)` | Less free RAM than the stack needs | Close browser tabs, editors and other large programs; then start |
 | `check`: `[FAIL] backend port 8000: in use` | Already running, or another program | `scripts\status_windows.ps1`, then `scripts\stop_windows.ps1`; or find the program: `Get-NetTCPConnection -LocalPort 8000 -State Listen \| Select-Object OwningProcess` then `Get-Process -Id <id>` |
 | `ERROR: instance 'demo' is already running` | One of its processes is still alive (for example after a backend crash) | `scripts\stop_windows.ps1`, then start again |
