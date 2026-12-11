@@ -248,7 +248,7 @@ def test_concurrent_inspections_keep_images_scores_heatmaps_and_ids_together(sta
 @pytest.mark.skipif(os.environ.get("PIAD_GPU_TESTS") != "1", reason="set PIAD_GPU_TESTS=1 (real PatchCore + EfficientAD)")
 def test_real_patchcore_service_and_real_edge_reproduce_stored_scores(tmp_path):
     import csv
-    from piad_ec import PROJECT_ROOT
+    from piad_ec import PROJECT_ROOT, prediction_file
     from piad_ec.config import dataset_root, load_yaml
     from piad_ec.inference_service.__main__ import wanted_models
     from piad_ec.inference_service.models import ModelPool, default_loader
@@ -265,7 +265,7 @@ def test_real_patchcore_service_and_real_edge_reproduce_stored_scores(tmp_path):
     root = dataset_root(load_yaml("configs/dataset/piad.yaml"))
 
     def scores(run):
-        with open(PROJECT_ROOT / "predictions" / run / "image_scores.csv", newline="") as fh:
+        with open(prediction_file(run), newline="") as fh:
             return {r["rel_path"]: float(r["score"]) for r in csv.DictReader(fh)
                     if r["category_key"] == PARTS and r["split"] == "test"}
     edge_s, cloud_s = scores("20261110T132615Z_07_predict"), scores("20261110T172248Z_17_patchcore_variants")

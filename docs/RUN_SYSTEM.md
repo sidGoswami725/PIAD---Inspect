@@ -10,7 +10,7 @@ Only the dashboard (a web page) and the SSH tunnel may be used from a laptop.
 
 | Word | Meaning |
 |---|---|
-| **Stack** | The programs that make up the system: the cloud PatchCore service (port 8001), the backend with the edge model and dashboard (port 8000), and optionally the Qwen language model (port 8002). |
+| **Stack** | The programs that make up the system: the cloud PatchCore service (port 8001), the backend with the edge model, the dashboard and the rule-based assistant (port 8000). |
 | **Instance** | A separate database and file store under `data/app/<name>/`, for example `data/app/demo/`. Every command takes the instance name; the default is `demo`. Use a new name to start with an empty history without touching older records. |
 | **Session** | One run of image acquisition, for example 36 images from a folder. |
 | **Inspection** | One image: edge score, maybe a cloud score, one final decision, one simulated actuator command. |
@@ -22,13 +22,11 @@ Every command is `scripts/demo.sh <command> [instance] [options]`.
 | Command | What it does | When to use it |
 |---|---|---|
 | `scripts/demo.sh check` | Checks the Python packages, configuration, model files (recomputes their SHA-256), demo images, GPU, ports and disk space. Starts nothing, changes nothing. | Before every demonstration. |
-| `scripts/demo.sh check --llm` | The same, plus 3 checks for the optional Qwen model (packages, files, port 8002). Problems there are only warnings. | Before starting with `--llm`. |
 | `scripts/demo.sh check --quick` | The same without recomputing the checkpoint hashes. | For a faster check. |
-| `scripts/demo.sh up demo` | Runs the checks, starts the cloud service, waits until it is ready, then starts the backend and waits until it is ready. Prints a summary. **The assistant runs in offline mode.** | Normal start (option A). |
-| `scripts/demo.sh up demo --llm` | The same, and starts the Qwen language model between the cloud service and the backend. **The assistant uses Qwen.** If Qwen cannot start, the system still starts, in offline mode, with a `WARNING` line. | Start with the language-model assistant (option B). |
+| `scripts/demo.sh up demo` | Runs the checks, starts the cloud service, waits until it is ready, then starts the backend and waits until it is ready. Prints a summary. | Normal start. |
 | `scripts/demo.sh status demo` | Shows what is running: process ids, ports, readiness and the active session. | Any time. |
 | `scripts/demo.sh present demo` | Runs the main demonstration on the pre-recorded images, step by step. Press Enter before each step. The stack must already be running. | Demonstrations and the video (section 7). |
-| `scripts/demo.sh down demo` | Stops the backend first (an active session is finished cleanly), then Qwen, then the cloud service. Reports the result. | Always, to stop. |
+| `scripts/demo.sh down demo` | Stops the backend first (an active session is finished cleanly), then the cloud service. Reports the result. | Always, to stop. |
 | `scripts/demo.sh cloud-stop demo` / `cloud-start demo` | Stops or restarts only the cloud service: a real cloud outage. | Outage tests (section 13). |
 | `scripts/demo.sh validate-session demo <session-id>` | A report on one stored session: frames, decisions, timing and four yes/no checks. | Camera test, end-to-end tests. |
 | `scripts/demo.sh reset demo --confirm demo` | **Moves** the instance folder to `data/app/_archive/demo-<time>/`, so the next start has an empty history. Deletes nothing. It refuses while the stack runs and refuses recorded test-run instances (`run-…`). | Only when you want a fresh start under the same name. |
@@ -36,7 +34,6 @@ Every command is `scripts/demo.sh <command> [instance] [options]`.
 Options of `up`:
 - `--port` (backend, default 8000);
 - `--cloud-port` (default 8001);
-- `--llm-port` (default 8002);
 - `--quick` (skip hash recomputation);
 - `--foreground` (stay attached; Ctrl+C stops everything).
 
@@ -68,23 +65,11 @@ Expected end of the output (measured on the workstation):
 
 ## 4. Start the system
 
-Choose **one** of the two options. They differ only in how the assistant writes answers. Inspections, models,
-decisions and the dashboard are identical.
-
-**Option A: offline assistant (default, simplest)**
-
 ```bash
 scripts/demo.sh up demo
 ```
 
-**Option B: with the local Qwen3-4B language model** (needs the one-time set-up in
-[INSTALLATION.md](INSTALLATION.md#7-optional-local-language-model-qwen3-4b))
-
-```bash
-scripts/demo.sh up demo --llm
-```
-
-What you see (option A, measured: 47 s in total, of which 43 s are spent loading the 30 PatchCore models):
+What you see (measured: 47 s in total, of which 43 s are spent loading the 30 PatchCore models):
 
 ```
 starting the cloud PatchCore service (log data/app/demo/logs/cloud_service.out) ...
@@ -97,21 +82,11 @@ starting the backend (log data/app/demo/logs/backend.out) ...
  Edge models: Sim/CL/Parts: efficientad-s-pilot-70k/corrected (EXPERIMENTAL); Real/IL/11Filter: ...
  Cloud:       PatchCore service ok (2 configured categories)
  Routing:     Sim/CL/Parts: demo-parts-v1 (demo); Real/IL/11Filter: demo-filter-v1 (demo)   (DEMO policy, ...)
- Assistant:   offline mode (no API credentials in the server environment (ANTHROPIC_API_KEY))
+ Assistant:   rule-based (offline; no language model)
  Actuator:    simulated (no physical actuator is driven)
  Stop:        scripts/demo.sh down demo
 ========================================================================
 ```
-
-- **Option A:** the `Assistant:` line mentions `ANTHROPIC_API_KEY`. This is **expected**. It only says that no
-  hosted language model is configured, and none is needed.
-- **Option B** (measured: 54 s in total, Qwen ready after about 8 s):
-  - an extra line `starting the local language-model server (optional; log data/app/demo/logs/llm_server.out) ...`;
-  - the summary shows `Assistant:   llm mode - local model Qwen/Qwen3-4B-Instruct-2507`.
-- **Option B, if Qwen cannot start:** you see `WARNING: local language model not started (<reason>); the assistant
-  runs in offline mode`. Everything else works. See [TROUBLESHOOTING.md](TROUBLESHOOTING.md#qwen-unavailable).
-- **Switching between A and B:** stop (`scripts/demo.sh down demo`) and start again with the other command. The mode
-  cannot change while the system runs. Stored inspections are kept.
 
 ## 5. Check that everything is ready
 
@@ -122,8 +97,7 @@ scripts/demo.sh status demo
 Look for:
 - `"backend_alive": true`;
 - `"cloud_alive": true`;
-- `"readiness": "ready"`;
-- with option B, `"llm_alive": true`.
+- `"readiness": "ready"`.
 
 `"active_session": null` means no image acquisition is running.
 
@@ -153,7 +127,7 @@ The left menu has these pages:
 | **Production overview** | Counts, rates, a chart over time, per-category and per-source tables, latency, reliability; CSV exports. |
 | **Inspection history** | Every stored inspection, with filters; click a row for its detail page. |
 | **System health** | Backend, cloud service, acquisition, models, GPU, latency, routing policy, recent errors. |
-| **Assistant** | Questions about the stored records ([GENAI_GUIDE.md](GENAI_GUIDE.md)). |
+| **Assistant** | Questions about the stored records ([ASSISTANT_GUIDE.md](ASSISTANT_GUIDE.md)). |
 
 The bottom-left corner always shows: Routing **DEMO policy**, Edge model **EXPERIMENTAL**, Actuator **simulated**.
 
@@ -325,10 +299,9 @@ All times are in **UTC**.
 Open **Assistant**, type a question, click **Ask**. Example: "How many inspections were performed today?". Under each
 answer you see the stored facts it used.
 
-- **Option B (Qwen):** ask only when no images are being processed. Wait for the presenter's `Done:` line, or for the
-  session to show COMPLETED or STOPPED. While Qwen writes an answer, it shares the GPU with the inspection models,
-  and inspection times roughly double. Decisions do not change.
-- Full guide: [GENAI_GUIDE.md](GENAI_GUIDE.md).
+- The assistant is rule-based (no language model): it answers immediately, at any time, and does not slow down
+  inspection.
+- Full guide: [ASSISTANT_GUIDE.md](ASSISTANT_GUIDE.md).
 
 ## 13. Stop safely
 
@@ -336,7 +309,7 @@ answer you see the stored facts it used.
 scripts/demo.sh down demo
 ```
 
-Expected output (measured; with option A there is no `llm_exit` line):
+Expected output (measured):
 
 ```
 stopping the backend (active acquisition is drained first), then the cloud service ...
@@ -365,7 +338,6 @@ Then close the browser tabs.
 | Cloud service stopped or crashed | Status bar `cloud: unreachable`, a yellow "Degraded" banner. Uncertain images become REVIEW (safe). | `scripts/demo.sh cloud-start demo` (about 42 s). The backend reconnects by itself. |
 | Backend crashed (or was killed) | Status bar `backend: unreachable`, `live: reconnecting`. `status` shows `"backend_alive": false`. `up` refuses with `instance 'demo' is already running`, because the cloud service is still running. | `scripts/demo.sh down demo`, then `scripts/demo.sh up demo`. Inspections left without a decision are recorded as **SYSTEM_FAILURE** at start-up (actuator command SAFE_HOLD, marked "not issued"), and the session is marked `interrupted`. No manual repair is needed. |
 | Workstation lost power | Nothing runs. | `scripts/demo.sh down demo` (cleans up the record of the old processes), then `scripts/demo.sh up demo`. |
-| Qwen stopped or failed | Answers come with a notice: "The language model was not used for this answer …"; they come from the offline rules. | Nothing is required. To get Qwen back: `down`, then `up demo --llm`. |
 | Anything else | | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |
 
 ## 15. Where things are stored, and protecting records
@@ -374,7 +346,7 @@ Then close the browser tabs.
 |---|---|
 | Database | `data/app/<instance>/inspections.sqlite` |
 | Images, heatmaps, thumbnails | `data/app/<instance>/images/`, `heatmaps/`, `thumbs/`, `renders/` |
-| Logs | `data/app/<instance>/logs/`: `backend.out`, `cloud_service.out`, `llm_server.out`, `app.jsonl` |
+| Logs | `data/app/<instance>/logs/`: `backend.out`, `cloud_service.out`, `app.jsonl` |
 | Record of the running processes | `data/app/<instance>/run/stack.json` (removed by `down`) |
 | Instances created by the end-to-end test | `data/app/<run id>/` |
 
@@ -382,4 +354,4 @@ Then close the browser tabs.
 - Use a new instance name for each purpose: for example `demo` for demonstrations, `e2etest` for testing, `camdemo`
   for the camera. Starting a new name creates an empty database; other instances are not touched.
 - `reset` only **moves** an instance into `data/app/_archive/`. Delete archives by hand only when you are sure.
-- Never edit or delete the database files by hand. Never delete `models/`, `runs/04_evaluate/`, `predictions/` (the decision thresholds and stored scores) or the dataset.
+- Never edit or delete the database files by hand. Never delete `industrial-models/` (the models, the decision thresholds and stored scores) or the dataset.

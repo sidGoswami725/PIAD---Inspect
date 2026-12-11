@@ -175,9 +175,12 @@ class DecisionCoordinator:
 
     # ------------------------------------------------------------------ main path
     def _process(self, it: _Item) -> ItemResult:
-        er, problem = self._call_edge(it)
-        if problem is None:
-            it.edge_score, it.edge_status = float(er["score"]), er["status"]
+        if it.policy.cloud_only:                  # no edge model for this category: PatchCore decides (no edge call)
+            it.edge_status = "not_configured"
+        else:
+            er, problem = self._call_edge(it)
+            if problem is None:
+                it.edge_score, it.edge_status = float(er["score"]), er["status"]
         state = it.policy.route(it.edge_score)
         it.route_state = state.value
         if state is RouteState.CONFIDENT_NORMAL:

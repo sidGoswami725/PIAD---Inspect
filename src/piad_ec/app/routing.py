@@ -16,13 +16,13 @@ import json
 
 import numpy as np
 
-from piad_ec import PROJECT_ROOT
+from piad_ec import evaluation_results, prediction_file
 from piad_ec.app.config import CategoryConfig, ConfigError
 from piad_ec.service.policy import RoutingPolicy
 
 
 def _eval_tau(eval_run: str, category_key: str, key: str) -> float:
-    r = json.loads((PROJECT_ROOT / "runs" / "04_evaluate" / eval_run / "results.json").read_text())
+    r = json.loads(evaluation_results(eval_run).read_text())
     try:
         return float(r["categories"][category_key]["image"]["at_threshold"][key]["tau"])
     except KeyError as e:
@@ -30,7 +30,7 @@ def _eval_tau(eval_run: str, category_key: str, key: str) -> float:
 
 
 def _val_scores(predict_run: str, category_key: str) -> np.ndarray:
-    with open(PROJECT_ROOT / "predictions" / predict_run / "image_scores.csv", newline="") as fh:
+    with open(prediction_file(predict_run), newline="") as fh:
         v = [float(r["score"]) for r in csv.DictReader(fh) if r["category_key"] == category_key and r["split"] == "val"]
     if not v:
         raise ConfigError(f"{predict_run}: no validation scores for {category_key}")
@@ -57,17 +57,24 @@ def resolve_threshold(spec: dict, cat: CategoryConfig, registry: dict) -> tuple[
 def build_policy(cat: CategoryConfig, registry: dict) -> tuple[RoutingPolicy, dict]:
     """(policy, provenance of each threshold)."""
     r = dict(cat.routing)
-    for k in ("policy_id", "status", "normal_at_or_below", "anomaly_above", "cloud_tau"):
+    need = (("policy_id", "status", "cloud_tau") if cat.cloud_only
+            else ("policy_id", "status", "normal_at_or_below", "anomaly_above", "cloud_tau"))
+    for k in need:
         if k not in r:
             raise ConfigError(f"{cat.category_key}.routing: missing {k}")
+    if cat.cloud_only and (r.get("normal_at_or_below") is not None or r.get("anomaly_above") is not None):
+        raise ConfigError(f"{cat.category_key}.routing: a PatchCore-only category has no edge thresholds")
     for m in (cat.edge_model, cat.cloud_model):
-        if m not in registry["models"]:
+        if m is not None and m not in registry["models"]:
             raise ConfigError(f"{cat.category_key}: {m} is not a registered model")
     prov, vals = {}, {}
     for k in ("normal_at_or_below", "anomaly_above", "cloud_tau", "fallback_tau"):
         if k in r and r[k] is not None:
             vals[k], prov[k] = resolve_threshold(r[k], cat, registry)
-    tsid = f"{r['policy_id']}:{cat.edge_eval_run}+{cat.cloud_eval_run}"
+    if cat.cloud_only:
+        vals.update(normal_at_or_below=None, anomaly_above=None)
+    tsid = (f"{r['policy_id']}:{cat.cloud_eval_run}" if cat.cloud_only
+            else f"{r['policy_id']}:{cat.edge_eval_run}+{cat.cloud_eval_run}")
     pol = RoutingPolicy(policy_id=r["policy_id"], status=r["status"], threshold_set_id=tsid,
                         on_system_failure=r.get("on_system_failure", "review"),
                         on_uncertain_without_cloud=r.get("on_uncertain_without_cloud", "review"), **vals)

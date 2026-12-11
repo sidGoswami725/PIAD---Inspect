@@ -182,6 +182,17 @@ class AcquisitionManager:
                 return self._active
             return self._recent.get(sid)
 
+    def forget(self, sids) -> None:
+        """Drop ended sessions from the in-memory cache (after their records were deleted), so a deleted session is
+        not served again from memory. The active session is never forgotten."""
+        with self._lock:
+            for sid in sids:
+                s = self._recent.get(sid)
+                if s is not None and not s.active:
+                    del self._recent[sid]
+                if self._active is not None and self._active.session_id == sid and not self._active.active:
+                    self._active = None           # the last session stays here after it ends, until the next one
+
     def view(self, sid: str) -> dict:
         s = self._get(sid)
         if s is not None:
@@ -261,6 +272,11 @@ class AcquisitionManager:
                 raise SessionError(409, "invalid_transition", f"cannot start a session that is {s.state}")
             try:
                 s.source = s.spec.make()
+                c = s.spec.config                  # settings changed after creation (reconfigure) apply from the start
+                if hasattr(s.source, "set_pacing") and "interval_ms" in c and "speed" in c:
+                    s.source.set_pacing(c["interval_ms"], c["speed"])
+                elif s.spec.source_type == "device_camera" and c.get("interval_ms") is not None:
+                    s.source.interval_s = float(c["interval_ms"]) / 1e3
                 if s.spec.mode == "pull":
                     s.source.open()
             except (CameraError, OSError, ValueError) as e:
@@ -314,6 +330,54 @@ class AcquisitionManager:
             raise SessionError(422, "invalid_stop_mode", f"mode must be one of {STOP_MODES}")
         s = self._require(sid)
         self._stop(s, mode, reason, wait)
+        return self._view(s)
+
+    # live pacing limits per source type: (key, minimum, maximum)
+    LIVE_LIMITS = {"folder": {"interval_ms": (0.0, 60000.0), "speed": (0.1, 20.0)},
+                   "device_camera": {"interval_ms": (50.0, 60000.0)},
+                   "browser_camera": {"interval_ms": (100.0, 60000.0)}}
+
+    def reconfigure(self, sid: str, changes: dict) -> dict:
+        """Change the pacing of a created / running / paused session without restarting it. Values are validated
+        against ``LIVE_LIMITS``; the change is applied under the session lock, recorded in the session's stored
+        configuration and as a ``session_reconfigured`` event, and pushed to the live-update listeners. The
+        acquisition thread picks the new interval up on its next cycle (folder / device camera); a browser camera
+        applies it in the browser (the server records it and returns it in the session view)."""
+        s = self._require(sid)
+        limits = self.LIVE_LIMITS.get(s.spec.source_type, {})
+        if not isinstance(changes, dict) or not changes:
+            raise SessionError(422, "invalid_config", "send at least one setting to change")
+        unknown = set(changes) - set(limits)
+        if unknown:
+            raise SessionError(422, "invalid_config", f"cannot change {sorted(unknown)} of a {s.spec.source_type} "
+                                                      f"session; live settings: {sorted(limits)}")
+        new = {}
+        for k, v in changes.items():
+            lo, hi = limits[k]
+            try:
+                x = float(v)
+            except (TypeError, ValueError):
+                raise SessionError(422, "invalid_config", f"{k} must be a number") from None
+            if not (lo <= x <= hi) or x != x:
+                raise SessionError(422, "invalid_config", f"{k} must be between {lo:g} and {hi:g}")
+            new[k] = x
+        with s.lock:
+            if s.state not in ("created", "running", "paused"):
+                raise SessionError(409, "invalid_transition", f"cannot change the settings of a session that is {s.state}")
+            old = {k: s.spec.config.get(k) for k in new}
+            cfg = {**s.spec.config, **new}
+            if s.spec.source_type == "folder":
+                cfg["effective_interval_ms"] = cfg["interval_ms"] / cfg["speed"]
+                if s.source is not None:
+                    s.source.set_pacing(cfg["interval_ms"], cfg["speed"])
+            elif s.spec.source_type == "device_camera" and s.source is not None:
+                s.source.interval_s = cfg["interval_ms"] / 1e3
+            cfg["config_version"] = int(s.spec.config.get("config_version", 0)) + 1
+            s.spec.config = cfg
+            self.db.update_session_config(sid, cfg)
+            self._event(s, "session_reconfigured", {"changed": new, "previous": old,
+                                                    "config_version": cfg["config_version"]})
+        self._notify(s)
         return self._view(s)
 
     def source_error(self, sid: str, code: str, message: str) -> dict:
@@ -450,25 +514,28 @@ class AcquisitionManager:
         return accepted
 
     def _acquire(self, s: Session) -> None:
-        """Acquisition thread of a pull source."""
+        """Acquisition thread of a pull source. The next read is due ``src.interval_s`` after the previous read; the
+        interval is re-read on every cycle (at most every 0.2 s), so a live pacing change (``reconfigure``) applies
+        to the next image without restarting the session. Only this thread reads the source: no frame is read twice."""
         src = s.source
-        next_t = time.monotonic()
+        last_read: float | None = None        # None: read now (start, resume)
         try:
             while not s.stop_evt.is_set():
                 if not s.resume_evt.is_set():
                     s.resume_evt.wait(0.2)
-                    next_t = time.monotonic()
+                    last_read = None
                     continue
-                delay = next_t - time.monotonic()
-                if delay > 0:
-                    if s.stop_evt.wait(min(delay, 0.2)):
-                        break
-                    continue
+                if last_read is not None:
+                    delay = last_read + src.interval_s - time.monotonic()
+                    if delay > 0:
+                        if s.stop_evt.wait(min(delay, 0.2)):
+                            break
+                        continue
                 if not s.resume_evt.is_set():
                     continue
                 t_read = time.monotonic()
                 r = src.read(s.stop_evt) if s.spec.source_type == "device_camera" else src.read()
-                next_t = t_read + src.interval_s
+                last_read = t_read
                 if r is None:
                     self._event(s, "source_exhausted", {"files": s.spec.total})
                     break

@@ -1,7 +1,7 @@
 # EfficientAD-S (anomalib 2.7 EfficientAdModel, own training loop mirroring the Lightning module; D55-D57).
 model:
   name: efficientad
-  weights: efficientad_teacher_s     # pinned teacher (configs/models/weights.yaml, verified archive)
+  weights: efficientad_teacher_s     # pinned teacher (industrial-models/configs/weights.yaml, verified archive)
   model_size: small                  # EfficientAD-S
   teacher_out_channels: 384
   padding: false

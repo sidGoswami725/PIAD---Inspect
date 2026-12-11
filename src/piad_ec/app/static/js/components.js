@@ -1,6 +1,6 @@
 // Inspection components shared by the Live and Inspection-detail pages. Input: GET /api/v1/inspections/{id}.
 import { API } from "./api.js";
-import { badge, el, fmtDetail, fmtMs, fmtScore, fmtTime, humanize, shortId, sourceLabel } from "./ui.js";
+import { badge, el, fmtDetail, fmtMs, fmtScore, fmtTime, humanize, icon, shortId, sourceLabel } from "./ui.js";
 
 export function predictions(detail) {
   const p = { edge: null, cloud: null, late: [] };
@@ -12,17 +12,21 @@ export function predictions(detail) {
   return p;
 }
 
+const GATE = { PASS: "Pass", REJECT: "Divert to reject bin", HOLD_FOR_REVIEW: "Hold for review", SAFE_HOLD: "Safe hold" };
+export const gateText = (cmd) => GATE[cmd] || humanize(cmd) || "—";
+
 export function header(detail, { linkToDetail = true } = {}) {
   const d = detail.decision || {};
-  const id = linkToDetail ? el("a", { class: "id", href: `#/inspection/${detail.item_id}`, text: detail.item_id, id: "cur-id" })
+  const id = linkToDetail ? el("a", { class: "id", href: `#/inspection/${detail.item_id}`, text: detail.item_id, id: "cur-id", title: "Open the full record" })
     : el("span", { class: "id", text: detail.item_id, id: "det-id" });
+  const act = detail.actuation;
   return el("div", { class: "current-h" },
     el("span", { id: linkToDetail ? "cur-outcome" : "det-outcome" }, badge(d.outcome, true)),
     el("div", null, id,
       el("div", { class: "src" }, `${sourceLabel(detail)} · ${detail.filename || "—"} · ${detail.category_key} · ${fmtTime(detail.created_utc)} UTC`)),
-    el("div", { class: "src" }, "decided by ", el("b", { text: decidedBy(d) }),
-      " · actuator ", el("b", { text: detail.actuation ? detail.actuation.command : "—" }),
-      detail.actuation && detail.actuation.simulated ? " (simulated)" : ""));
+    el("div", { class: "verdict src" },
+      el("span", null, "Decided by ", el("b", { text: decidedBy(d) })),
+      el("span", null, "Gate ", el("b", { text: act ? gateText(act.command) : "—" }), act && act.simulated ? " (simulated)" : "")));
 }
 
 export function decidedBy(d) {
@@ -30,22 +34,43 @@ export function decidedBy(d) {
   return { edge: "edge model", cloud: "cloud model (PatchCore)", edge_fallback: "edge fallback rule", system_failure: "system failure rule" }[d.source] || d.source;
 }
 
-function figure(caption, url, note, id) {
+function figure(caption, url, note, id, tag) {
   const box = el("div", { class: "imgbox" });
-  if (url) box.appendChild(el("img", { src: url, alt: caption, loading: "lazy", id }));
+  if (url) box.appendChild(el("img", { src: url, alt: caption, decoding: "async", id }));
   else box.appendChild(el("div", { class: "ph", text: note }));
+  if (tag) box.appendChild(el("span", { class: "tag", text: tag }));
   return el("figure", { class: "figure" }, box, el("figcaption", null, el("span", { text: caption }), note && url ? el("span", { class: "muted", text: note }) : null));
 }
 
 export function images(detail, ids = {}) {
   const p = predictions(detail);
   const hm = (x) => (x && x.heatmap ? x.heatmap.overlay_url : null);
+  const cloudOnly = isCloudOnly(detail);
   return el("div", { class: "images" },
-    figure("Original image", `${API}/inspections/${detail.item_id}/image`, null, ids.original),
-    figure("Edge heatmap (EfficientAD-S)", hm(p.edge), p.edge ? (p.edge.heatmap ? "overlay" : "no heatmap stored") : "no edge prediction", ids.edge),
+    figure("Original image", `${API}/inspections/${detail.item_id}/image`, null, ids.original, "Camera"),
+    figure("Edge heatmap (EfficientAD-S)", hm(p.edge), p.edge ? (p.edge.heatmap ? "overlay" : "no heatmap stored")
+      : cloudOnly ? "no edge model for this category" : "no edge prediction", ids.edge, "Edge"),
     figure("Cloud heatmap (PatchCore)", hm(p.cloud), p.cloud ? (p.cloud.heatmap ? "overlay" : "no heatmap stored")
       : (detail.decision && ["uncertain", "no_edge_score"].includes(detail.decision.route_state)
-        ? "escalated, but no valid cloud result in time" : "not escalated: decided at the edge"), ids.cloud));
+        ? "sent to the cloud, but no valid result in time" : "not needed: decided at the edge"), ids.cloud, "Cloud"));
+}
+
+export const isCloudOnly = (detail) => !!(detail.decision && detail.decision.thresholds && detail.decision.thresholds.cloud_only);
+
+// Where the deciding model's heatmap responds most strongly (regions at or above half of the map's own range).
+// Shown for REJECT / REVIEW only: every heatmap has a strongest area, so on an accepted part it means nothing.
+export function regions(detail) {
+  const d = detail.decision || {};
+  if (!["REJECT", "REVIEW"].includes(d.outcome)) return null;
+  const p = predictions(detail);
+  const pick = d.source === "cloud" ? p.cloud : p.edge || p.cloud;
+  const r = pick && pick.heatmap && pick.heatmap.regions;
+  if (!r || !r.regions || !r.regions.length) return null;
+  const model = pick === p.cloud ? "PatchCore" : "EfficientAD-S";
+  return el("div", { class: "regions", id: "regions", title: r.definition || "" },
+    ...r.regions.slice(0, 3).map((x, i) => el("span", { class: "region" }, icon(i === 0 ? "flame" : "eye"),
+      el("b", { text: x.location }), `${x.area_pct.toFixed(1)} % of the image`)),
+    el("span", { class: "region muted" }, `${model} heatmap · ${r.spread} response`));
 }
 
 // Score against its thresholds. The track is piecewise: each zone has a fixed width and the marker is placed
@@ -73,21 +98,29 @@ function gauge(label, score, zones, id) {
   return el("div", { class: "gauge", id }, el("div", { class: "gl" }, el("span", { text: label }), el("b", { text: fmtScore(score) })), track, ticks);
 }
 
+const blankGauge = (label, id, note) => el("div", { class: "gauge", id }, el("div", { class: "gl" }, el("span", { text: label }), el("b", { text: "—" })),
+  el("div", { class: "gnote", text: note }));
+
 export function gauges(detail) {
   const d = detail.decision;
   if (!d || !d.thresholds) return el("div", { class: "note", text: "No decision recorded yet." });
   const t = d.thresholds;
+  const cloudGauge = (w) => gauge("Cloud anomaly score", d.cloud_score, [
+    { cls: "normal", from: 0, to: t.cloud_tau, w: 6, title: `accept ≤ ${fmtScore(t.cloud_tau)}` },
+    { cls: "anomaly", from: t.cloud_tau, to: Infinity, w: 4, title: `reject > ${fmtScore(t.cloud_tau)}` }], "g-cloud");
+  if (t.cloud_only) {
+    return el("div", null,
+      el("div", { class: "gauges" }, blankGauge("Edge anomaly score", "g-edge", "This category has no edge model: every part is inspected by PatchCore."), cloudGauge()),
+      el("div", { class: "gnote" }, `Green: accepted (≤ ${fmtScore(t.cloud_tau)}) · red: rejected (> ${fmtScore(t.cloud_tau)}) · ` +
+        `threshold from the stored PatchCore validation run · routing policy ${d.policy_id} (${d.policy_status}). Exact values shown.`));
+  }
   const edge = gauge("Edge anomaly score", d.edge_score, [
     { cls: "normal", from: 0, to: t.normal_at_or_below, w: 4, title: `confident normal ≤ ${fmtScore(t.normal_at_or_below)}` },
     { cls: "uncertain", from: t.normal_at_or_below, to: t.anomaly_above, w: 2, title: "uncertain → cloud" },
     { cls: "anomaly", from: t.anomaly_above, to: Infinity, w: 4, title: `confident anomaly > ${fmtScore(t.anomaly_above)}` }], "g-edge");
   const escalated = ["uncertain", "no_edge_score"].includes(d.route_state);
-  const cloud = escalated
-    ? gauge("Cloud anomaly score", d.cloud_score, [
-      { cls: "normal", from: 0, to: t.cloud_tau, w: 6, title: `accept ≤ ${fmtScore(t.cloud_tau)}` },
-      { cls: "anomaly", from: t.cloud_tau, to: Infinity, w: 4, title: `reject > ${fmtScore(t.cloud_tau)}` }], "g-cloud")
-    : el("div", { class: "gauge", id: "g-cloud" }, el("div", { class: "gl" }, el("span", { text: "Cloud anomaly score" }), el("b", { text: "—" })),
-      el("div", { class: "gnote", text: `Not escalated: decided at the edge (${humanize(d.route_state)}). Cloud threshold ${fmtScore(t.cloud_tau)}.` }));
+  const cloud = escalated ? cloudGauge()
+    : blankGauge("Cloud anomaly score", "g-cloud", `Not needed: the edge model was confident (${humanize(d.route_state)}). Cloud threshold ${fmtScore(t.cloud_tau)}.`);
   return el("div", null,
     el("div", { class: "gauges" }, edge, cloud),
     el("div", { class: "gnote" }, `Green: confident normal (≤ ${fmtScore(t.normal_at_or_below)}) · amber: uncertain, sent to PatchCore · ` +
@@ -125,11 +158,17 @@ export function timeline(detail) {
       s.detail ? el("small", { text: fmtDetail(s.detail) }) : null))));
 }
 
+export function routeText(row) {
+  if (row.route_state === "no_edge_score") return row.source === "cloud" ? "cloud only" : "cloud only, no verdict";
+  if (row.route_state === "uncertain" || row.escalated) return row.source === "cloud" ? "edge → cloud" : "edge → cloud, no verdict";
+  return "edge only";
+}
+
 export function thumbCard(row, isNew) {
-  const a = el("a", { class: "thumb" + (isNew ? " new" : ""), href: `#/inspection/${row.item_id}`, title: `${row.item_id}\n${row.filename || ""}`,
-    dataset: { item: row.item_id } },
+  const a = el("a", { class: "thumb" + (isNew ? " new" : "") + (row.outcome ? ` o-${row.outcome}` : ""), href: `#/inspection/${row.item_id}`,
+    title: `${row.filename || row.item_id}\n${row.category_key || ""}`, dataset: { item: row.item_id } },
   el("img", { src: `${API}/inspections/${row.item_id}/thumbnail`, alt: "", loading: "lazy" }),
   el("div", { class: "tb" }, badge(row.outcome), el("span", { class: "mono", text: shortId(row.item_id) }),
-    el("span", { text: row.route_state === "uncertain" ? (row.source === "cloud" ? "edge → cloud" : "edge → cloud, no verdict") : "edge only" })));
+    el("span", { text: routeText(row) })));
   return a;
 }

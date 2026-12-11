@@ -1,5 +1,6 @@
 # IMMUTABLE MODEL REGISTRY - release subset: the 5 entries the application uses, copied unchanged from the
-# development registry (entries are protected by entry_sha256; never edit them). See MODEL_ASSETS.md.
+# development registry (entries are protected by entry_sha256; never edit them). See industrial-models/README.md.
+# Paths "models/<...>" mean "inside the industrial-models folder" (piad_ec.model_path).
 models:
   patchcore-256-v1/real/corrected:
     role: cloud-baseline

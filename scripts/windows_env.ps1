@@ -32,11 +32,6 @@ if (Test-Path -LiteralPath $EnvFile) {
         if (-not [Environment]::GetEnvironmentVariable($k, "Process")) { Set-Item -LiteralPath "Env:$k" -Value $v }
     }
 }
-# Language-model assistant: with an Anthropic API key and no model chosen, use the latest Claude model.
-if ($env:ANTHROPIC_API_KEY -and -not $env:PIAD_ASSISTANT_MODEL -and (-not $env:PIAD_ASSISTANT_PROVIDER -or $env:PIAD_ASSISTANT_PROVIDER -eq "anthropic")) {
-    $env:PIAD_ASSISTANT_MODEL = "claude-opus-5-5"
-}
-
 $env:PYTHONUTF8 = "1"
 $env:HF_HUB_OFFLINE = "1"
 if (-not $env:PIAD_EDGE_DEVICE) { $env:PIAD_EDGE_DEVICE = "cpu" }
@@ -56,17 +51,6 @@ if (-not $env:PIAD_DATASET_ROOT) {
                      (Join-Path $parent "PIAD_dataset"))) {
         if (Test-PiadDatasetRoot $c) { $env:PIAD_DATASET_ROOT = (Resolve-Path -LiteralPath $c).Path; break }
     }
-}
-
-function Get-PiadModelBundle {
-    # The model bundle folder (contains models\checkpoints and models\pretrained). Transferred layout:
-    # <work>\industrial-visual-inspection-models\industrial-visual-inspection-models\models\...
-    $parent = Split-Path -Parent $ProjectRoot
-    foreach ($c in @((Join-Path $parent "industrial-visual-inspection-models\industrial-visual-inspection-models"),
-                     (Join-Path $parent "industrial-visual-inspection-models"))) {
-        if (Test-Path -LiteralPath (Join-Path $c "models\checkpoints") -PathType Container) { return (Resolve-Path -LiteralPath $c).Path }
-    }
-    return $null
 }
 
 function Assert-PiadVenv {

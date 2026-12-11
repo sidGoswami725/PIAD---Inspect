@@ -24,7 +24,6 @@ from pathlib import Path
 
 import numpy as np
 
-from piad_ec import PROJECT_ROOT
 from piad_ec.config import config_hash
 from piad_ec.inference.gpu_thread import gpu_thread
 from piad_ec.inference.predictor import SingleImagePredictor
@@ -159,9 +158,10 @@ class ModelPool:
         if not run:
             return {"status": "skipped", "why": "no stored evidence run"}
         try:
+            from piad_ec import prediction_file
             from piad_ec.config import dataset_root, load_yaml
             root = dataset_root(load_yaml("configs/dataset/piad.yaml"))
-            with open(PROJECT_ROOT / "predictions" / run / "image_scores.csv", newline="") as fh:
+            with open(prediction_file(run), newline="") as fh:
                 vals = sorted((r["rel_path"], float(r["score"])) for r in csv.DictReader(fh)
                               if r["category_key"] == cm.category_key and r["split"] == "val")
             rel, ref = vals[0]

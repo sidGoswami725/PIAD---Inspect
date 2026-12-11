@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>PIAD Inspect</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234b74f5'/%3E%3Cpath d='M9 12V9h3M20 9h3v3M23 20v3h-3M12 23H9v-3' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='16' r='3.2' fill='white'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='3' fill='%230b6e79'/%3E%3Cpath d='M8 12V9.5A1.5 1.5 0 0 1 9.5 8H12M20 8h2.5A1.5 1.5 0 0 1 24 9.5V12M24 20v2.5a1.5 1.5 0 0 1-1.5 1.5H20M12 24H9.5A1.5 1.5 0 0 1 8 22.5V20' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='16' r='3.4' fill='white'/%3E%3C/svg%3E">
+<link rel="preload" href="/static/fonts/IBMPlexSans-Regular-Latin1.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/IBMPlexSans-SemiBold-Latin1.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/css/app.css">
 <script type="module" src="/static/js/app.js"></script>
 </head>
@@ -13,26 +15,26 @@
 <div class="shell">
   <aside class="sidebar" aria-label="Main navigation">
     <div class="brand">
-      <div class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><circle cx="12" cy="12" r="3"/></svg>
-      </div>
-      <div class="brand-text"><strong>PIAD Inspect</strong><small>Edge-cloud visual inspection</small></div>
+      <div class="brand-mark" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0Z"/></svg></div>
+      <div class="brand-text"><strong>PIAD Inspect</strong><small>Visual inspection station</small></div>
     </div>
-    <div class="nav-label">Workspace</div>
     <nav class="nav" id="nav">
-      <a href="#/live" data-route="live" id="nav-live"><i class="ico ico-live" aria-hidden="true"></i><span>Live inspection</span></a>
-      <a href="#/overview" data-route="overview" id="nav-overview"><i class="ico ico-chart" aria-hidden="true"></i><span>Production overview</span></a>
-      <a href="#/history" data-route="history" id="nav-history"><i class="ico ico-list" aria-hidden="true"></i><span>Inspection history</span></a>
-      <a href="#/system" data-route="system" id="nav-system"><i class="ico ico-pulse" aria-hidden="true"></i><span>System health</span></a>
-      <div class="nav-sep"></div>
-      <a href="#/assistant" data-route="assistant" id="nav-assistant"><i class="ico ico-spark" aria-hidden="true"></i><span>AI assistant</span></a>
+      <div class="nav-label">Operate</div>
+      <a href="#/live" data-route="live" id="nav-live"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M15.5 12a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0Z"/></svg><span>Live inspection</span></a>
+      <a href="#/history" data-route="history" id="nav-history"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/></svg><span>Inspection history</span></a>
+      <div class="nav-label">Analyse</div>
+      <a href="#/overview" data-route="overview" id="nav-overview"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/></svg><span>Production overview</span></a>
+      <a href="#/assistant" data-route="assistant" id="nav-assistant"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1ZM8.5 9.5h7M8.5 12.5h4.5"/></svg><span>Assistant</span></a>
+      <div class="nav-label">Administer</div>
+      <a href="#/system" data-route="system" id="nav-system"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2.5-6 5 12 2.5-6h4"/></svg><span>System health</span></a>
+      <a href="#/data" data-route="data" id="nav-data"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6c0-1.66 3.58-3 8-3s8 1.34 8 3-3.58 3-8 3-8-1.34-8-3ZM4 6v12c0 1.66 3.58 3 8 3s8-1.34 8-3V6M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></svg><span>Data management</span></a>
     </nav>
     <div class="sidebar-foot">
-      <div class="foot-title">Deployment</div>
-      <div class="foot-row"><span class="foot-k">Edge model</span><span class="foot-v warn-text" title="EfficientAD-S pilot model: not production-validated">Pilot</span></div>
+      <div class="foot-title">This station</div>
+      <div class="foot-row"><span class="foot-k">Edge model</span><span class="foot-v warn-text" title="EfficientAD-S pilot model, not validated for production use">Pilot</span></div>
       <div class="foot-row"><span class="foot-k">Routing</span><span class="foot-v warn-text" title="Thresholds are a demonstration policy derived from validation images">Demo policy</span></div>
-      <div class="foot-row"><span class="foot-k">Actuator</span><span class="foot-v" title="Reject-gate commands are recorded; no physical device is driven">Simulated</span></div>
-      <div class="foot-row"><span class="foot-k">Version</span><span class="foot-v mono" id="build">…</span></div>
+      <div class="foot-row"><span class="foot-k">Reject gate</span><span class="foot-v" title="Gate commands are recorded; no physical device is driven">Simulated</span></div>
+      <div class="foot-row"><span class="foot-k">Build</span><span class="foot-v mono" id="build">…</span></div>
     </div>
   </aside>
 
@@ -40,15 +42,16 @@
     <header class="topbar">
       <div class="titles"><h1 id="page-title">…</h1><p class="page-sub" id="page-sub"></p></div>
       <div class="status-strip" aria-live="polite">
-        <span class="chip" id="chip-backend" title="Inspection backend">backend: …</span>
-        <span class="chip" id="chip-cloud" title="Cloud PatchCore inference service">cloud: …</span>
-        <span class="chip" id="chip-live" title="Live updates">live: …</span>
-        <a class="chip" id="chip-session" href="#/live" title="Image acquisition session">session: …</a>
+        <span class="chip" id="chip-backend" data-state="" title="Inspection service on this computer"><span class="chip-k">Station</span><span class="chip-v">…</span></span>
+        <span class="chip" id="chip-cloud" data-state="" title="PatchCore cloud inspection service"><span class="chip-k">Cloud model</span><span class="chip-v">…</span></span>
+        <span class="chip" id="chip-live" data-state="" title="Live updates from the station"><span class="chip-k">Live feed</span><span class="chip-v">…</span></span>
+        <a class="chip" id="chip-session" data-state="" href="#/live" title="Image acquisition session"><span class="chip-k">Session</span><span class="chip-v">…</span></a>
       </div>
     </header>
     <div class="banner hidden" id="conn-banner" role="alert"></div>
     <main id="view" class="view"></main>
   </div>
 </div>
+<div id="toasts" aria-live="polite"></div>
 </body>
 </html>

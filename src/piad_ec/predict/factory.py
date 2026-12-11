@@ -1,10 +1,10 @@
-"""Build per-category model factories from configs/models/<model>.yaml (+ weights.yaml)."""
+"""Build per-category model factories from industrial-models/configs/<model>.yaml (+ weights.yaml)."""
 from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
 
-from piad_ec import PROJECT_ROOT
+from piad_ec import model_path
 from piad_ec.predict.data import CategorySplit
 from piad_ec.predict.interface import AnomalyModel
 
@@ -14,10 +14,10 @@ MODEL_NAMES = ("synthetic", "padim", "patchcore", "efficientad")
 def weights_spec(model_cfg: dict, weights_cfg: dict) -> dict:
     key = model_cfg["model"]["weights"]
     if key not in weights_cfg["weights"]:
-        raise KeyError(f"weights {key!r} not listed in configs/models/weights.yaml")
+        raise KeyError(f"weights {key!r} not listed in industrial-models/configs/weights.yaml")
     spec = dict(weights_cfg["weights"][key])
     spec["key"] = key
-    spec["path"] = PROJECT_ROOT / spec["local_path"]
+    spec["path"] = model_path(spec["local_path"])
     return spec
 
 

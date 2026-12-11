@@ -30,7 +30,7 @@ from pathlib import Path
 
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
 
-from piad_ec import PROJECT_ROOT  # noqa: E402
+from piad_ec import PROJECT_ROOT, prediction_file  # noqa: E402
 from piad_ec.config import dataset_root, load_yaml  # noqa: E402
 
 
@@ -69,7 +69,7 @@ def stats(ms: list[float]) -> dict:
 
 
 def stored_scores(run: str, category_key: str) -> list[tuple[str, float, str]]:
-    with open(PROJECT_ROOT / "predictions" / run / "image_scores.csv", newline="", encoding="utf-8") as fh:
+    with open(prediction_file(run), newline="", encoding="utf-8") as fh:
         return sorted((r["rel_path"], float(r["score"]), r["split"]) for r in csv.DictReader(fh)
                       if r["category_key"] == category_key)
 

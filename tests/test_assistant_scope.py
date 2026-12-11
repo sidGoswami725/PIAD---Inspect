@@ -1,26 +1,22 @@
 """Phase 6.8 scope review: the assistant answers for the categories and sources the user asked about - no more, no less.
 
-Behaviours (offline rules and language-model scope guard, which share ``piad_ec.assistant.scope``):
+Behaviours of the rule-based assistant (``piad_ec.assistant.scope``):
 1. questions about all categories query all categories, even after a follow-up on one category;
 2. a question naming one category uses that category;
 3. a question naming one source uses that source;
 4. follow-up questions keep the previous category / source;
 5. a category or source is never introduced without the user naming it (everyday words such as "parts" do not count);
 6. ambiguous questions (a bare "camera", a name matching several categories) get a clarification question, before any
-   model call, instead of a narrowed answer.
-The read-only functions, refusals, number check and offline fallback are unchanged (``test_assistant``, ``test_llm_local``).
+   instead of a narrowed answer.
+The read-only functions and refusals are tested in ``test_assistant``.
 """
 from __future__ import annotations
-
-import json
-import os
 
 import pytest
 
 from piad_ec.assistant import scope
 from piad_ec.app.analytics import compute
 from test_assistant import FILTER, PARTS, ask, world  # noqa: F401 - shared fixture (populated inspection database)
-from test_llm_local import QWEN_DIR, ScriptedEngine, answer_from_tool, call, llm_server, provider_for, real_qwen  # noqa: F401
 
 KNOWN = [FILTER, PARTS]
 
@@ -131,120 +127,3 @@ def test_offline_asks_instead_of_narrowing(world):
     assert [s["function"] for s in r3["sources"]] == ["category_ranking"]
     r4 = ask(app, "How many camera frames were dropped?")                                             # not ambiguous
     assert r4["answer"]["kind"] == "answer"
-
-
-# ---------------------------------------------------------------------------------------------------- language-model guard
-def refused_then(code, then):
-    """Script step: the previous call was refused with ``code`` (the refusal reached the model), then ``then``."""
-    def f(m, t):
-        last = next(x for x in reversed(m) if x["role"] == "tool")
-        assert code in last["content"], last["content"]
-        return then(m, t)
-    return f
-
-
-def llm_world(world, llm_server, steps, instance="as"):  # noqa: F811
-    eng = ScriptedEngine(steps)
-    ctx, app, _ = world(provider=provider_for(llm_server(eng)), instance=instance)
-    return eng, ctx, app
-
-
-def test_guard_all_categories_after_a_category_follow_up(world, llm_server):  # noqa: F811
-    eng, ctx, app = llm_world(world, llm_server, [
-        call("quality_summary", {"preset": "today", "category": "Filter"}), answer_from_tool,
-        call("quality_summary", {"preset": "today", "category": FILTER}),                    # keeps the old filter: refused
-        refused_then("does not ask about category", call("quality_summary", {"preset": "today"})), answer_from_tool])
-    r1 = ask(app, "How many Filter inspections were performed today?")
-    assert r1["answer"]["mode"] == "llm" and scopes(r1) == [("Filter", None)]
-    r2 = ask(app, "How many inspections were performed today across all categories?", r1["conversation_id"])
-    assert r2["answer"]["mode"] == "llm" and r2["grounding"]["verified"] and scopes(r2) == [(None, None)]
-
-
-def test_guard_requires_the_named_category_and_refuses_another(world, llm_server):  # noqa: F811
-    eng, ctx, app = llm_world(world, llm_server, [
-        call("quality_summary", {"preset": "today"}),                                         # dropped the named filter
-        refused_then("asks about category " + FILTER, call("quality_summary", {"preset": "today", "category": PARTS})),
-        refused_then("does not ask about category " + PARTS, call("quality_summary", {"preset": "today", "category": FILTER})),
-        answer_from_tool])
-    r = ask(app, "How many Filter inspections were performed today?")
-    assert r["answer"]["mode"] == "llm" and r["grounding"]["verified"] and scopes(r) == [(FILTER, None)]
-    assert "3 inspections" in r["answer"]["text"]                                           # the Filter count, not all data
-
-
-def test_guard_requires_the_named_source_and_refuses_another(world, llm_server):  # noqa: F811
-    eng, ctx, app = llm_world(world, llm_server, [
-        call("quality_summary", {"preset": "today", "source_type": "device_camera"}),           # laptop asked: wrong camera
-        refused_then("does not ask about source device_camera", call("quality_summary", {"preset": "today"})),
-        refused_then("asks about source browser_camera",
-                     call("quality_summary", {"preset": "today", "source_type": "browser_camera"})),
-        answer_from_tool])
-    r = ask(app, "How many laptop camera inspections were there today?")
-    assert r["answer"]["mode"] == "llm" and scopes(r) == [(None, "browser_camera")]
-
-
-def test_guard_allows_the_follow_up_context(world, llm_server):  # noqa: F811
-    eng, ctx, app = llm_world(world, llm_server, [
-        call("quality_summary", {"preset": "today", "category": FILTER}), answer_from_tool,
-        call("quality_summary", {"preset": "today", "category": FILTER}), answer_from_tool])
-    r1 = ask(app, "How many Filter inspections were performed today?")
-    r2 = ask(app, "And how many of them were rejected?", r1["conversation_id"])
-    assert r2["answer"]["mode"] == "llm" and scopes(r2) == [(FILTER, None)]
-
-
-def test_guard_refuses_a_category_from_an_everyday_word_or_from_the_status_list(world, llm_server):  # noqa: F811
-    eng, ctx, app = llm_world(world, llm_server, [
-        call("quality_summary", {"preset": "today", "category": "Parts"}),
-        refused_then("does not ask about category", call("quality_summary", {"preset": "today"})), answer_from_tool,
-        call("system_status", {}),                                   # lists every category: not a reason to filter
-        call("quality_summary", {"preset": "today", "category": FILTER}),
-        refused_then("does not ask about category", call("quality_summary", {"preset": "today"})), answer_from_tool])
-    r = ask(app, "How many parts were rejected today?")
-    assert r["answer"]["mode"] == "llm" and scopes(r) == [(None, None)]
-    r2 = ask(app, "How many inspections were performed today?")
-    assert scopes(r2) == [(None, None), (None, None)]                # system_status, then the unfiltered summary
-
-
-def test_ambiguous_questions_are_clarified_before_any_model_call(world, llm_server):  # noqa: F811
-    eng, ctx, app = llm_world(world, llm_server, [call("quality_summary", {"preset": "today", "source_type": "device_camera"})])
-    r = ask(app, "How many camera inspections were there today?")
-    assert r["answer"]["kind"] == "clarification" and r["answer"]["mode"] == "offline" and r["sources"] == []
-    assert eng.served == 0 and r["notice"] is None
-
-
-def test_several_named_categories_are_left_to_the_language_model(world, llm_server):  # noqa: F811
-    """Not ambiguous: the model may query each named category (offline mode asks to split the question instead)."""
-    eng, ctx, app = llm_world(world, llm_server, [
-        call("quality_summary", {"preset": "today", "category": PARTS}),
-        call("quality_summary", {"preset": "today", "category": FILTER}), answer_from_tool])
-    r = ask(app, "Compare the Parts and Filter rejections today")
-    assert r["answer"]["mode"] == "llm" and scopes(r) == [(PARTS, None), (FILTER, None)]
-
-
-# ---------------------------------------------------------------------------------------------------- real model (GPU)
-@pytest.mark.skipif(os.environ.get("PIAD_GPU_TESTS") != "1" or not (QWEN_DIR / "model-00003-of-00003.safetensors").exists(),
-                    reason="set PIAD_GPU_TESTS=1 and download the pinned Qwen3-4B model (docs/MODEL_SETUP.md)")
-def test_real_qwen_answers_with_the_requested_scope(world, llm_server):  # noqa: F811
-    """The pinned Qwen3-4B model (greedy, repeatable) behind the real guard. Whatever the model tries, the answer shown
-    must have the scope the user asked for; the modes are reported for the review."""
-    eng = real_qwen()
-    s = llm_server(eng)
-    ctx, app, _ = world(provider=provider_for(s, timeout=60), total_timeout_s=120)
-    cat = ctx.assistant.tools.category
-    cases = []
-
-    def check(q, cid=None, want=(None, None)):
-        r = ask(app, q, cid)
-        got = [(cat(c) if c else None, st) for c, st in scopes(r)]
-        cases.append({"q": q, "mode": r["answer"]["mode"], "kind": r["answer"]["kind"], "scopes": got})
-        assert r["answer"]["kind"] in ("answer", "withheld")
-        assert got and all(g == want for g in got), (q, got)
-        if r["answer"]["mode"] == "llm" and r["answer"]["kind"] == "answer":
-            assert r["grounding"]["verified"]
-        return r
-    check("How many inspections were performed today?")
-    r1 = check("How many Filter inspections were performed today?", want=(FILTER, None))
-    check("How many inspections were performed today across all categories?", r1["conversation_id"])
-    check("How many parts were rejected today?")
-    r = ask(app, "How many camera inspections were there today?")
-    assert r["answer"]["kind"] == "clarification" and r["sources"] == []
-    print("\nreal-model scope cases:", json.dumps(cases))

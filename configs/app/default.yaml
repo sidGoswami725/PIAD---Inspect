@@ -98,17 +98,7 @@ acquisition:
     idle_timeout_s: 30         # running session without frames for this long (browser closed) -> stopped
     queue_capacity: 4
     queue_policy: drop_oldest
-assistant:                     # Phase 6.6 read-only inspection assistant (docs/ASSISTANT.md)
-  enabled: true                # language-model mode allowed; the offline rules always work
-  provider: anthropic          # anthropic / openai_compatible / none; PIAD_ASSISTANT_PROVIDER (Phase 6.8: the local Qwen3
-                               # server is openai_compatible, started with scripts/demo.sh up --llm)
-  model: null                  # no default model: set PIAD_ASSISTANT_MODEL (e.g. claude-opus-5-5) to enable LLM mode;
-                               # credentials (ANTHROPIC_API_KEY) come from the server environment only
-  base_url: null               # openai_compatible only; PIAD_ASSISTANT_BASE_URL (e.g. http://127.0.0.1:8002/v1)
-  request_timeout_s: 30
-  total_timeout_s: 60          # PIAD_ASSISTANT_TIMEOUT_S
-  max_tool_calls: 8
-  max_tokens: 2000
+assistant:                     # read-only inspection assistant: built-in rules over the stored records (no language model)
   max_question_chars: 1000
   max_conversations: 200
   conversation_ttl_s: 3600

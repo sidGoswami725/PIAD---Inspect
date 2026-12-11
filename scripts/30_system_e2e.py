@@ -19,7 +19,7 @@ import json
 import time
 from pathlib import Path
 
-from piad_ec import PROJECT_ROOT
+from piad_ec import PROJECT_ROOT, prediction_file
 from piad_ec.config import load_yaml
 from piad_ec.ops import core as ops
 from piad_ec.repro.run import RunContext
@@ -67,7 +67,7 @@ def main() -> None:
         manifest = {r["file"]: r for r in csv.DictReader(fh)}
 
     def scores(r):
-        with open(PROJECT_ROOT / "predictions" / r / "image_scores.csv", newline="") as fh:
+        with open(prediction_file(r), newline="") as fh:
             return {x["rel_path"]: float(x["score"]) for x in csv.DictReader(fh) if x["category_key"] == ck and x["split"] == "test"}
     edge_s, cloud_s = scores(cfg["stored_edge_scores"]), scores(cfg["stored_cloud_scores"])
     tol = cfg["tolerance"]

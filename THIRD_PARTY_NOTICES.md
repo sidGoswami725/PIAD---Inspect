@@ -10,16 +10,15 @@ decision for the project authors.
 
 | Asset | Status |
 |---|---|
-| **PIAD dataset** (Yang, Cao, Bai, Su, Tagliasacchi: "PIAD: Pose and Illumination agnostic Anomaly Detection", CVPR 2025, pp. 4734–4743; https://kaichen-yang.github.io/piad) | **No licence found.** No PIAD image is included. The demo folders are rebuilt from the user's own copy (`scripts/restore_demo_folders.py`). The files `data/demo/*.manifest.csv` and `predictions/*/image_scores.csv` list dataset-relative file names and model scores only. |
-| Trained checkpoints (fitted on PIAD) | Not included; redistribution uncertain because of the PIAD terms (see `MODEL_ASSETS.md`). |
+| **PIAD dataset** (Yang, Cao, Bai, Su, Tagliasacchi: "PIAD: Pose and Illumination agnostic Anomaly Detection", CVPR 2025, pp. 4734–4743; https://kaichen-yang.github.io/piad) | **No licence found.** No PIAD image is included. The demo folders are rebuilt from the user's own copy (`scripts/restore_demo_folders.py`). The files `data/demo/*.manifest.csv` and `industrial-models/predictions/*/image_scores.csv` list dataset-relative file names and model scores only. |
+| Trained checkpoints (fitted on PIAD; the PatchCore memory banks are features of PIAD training images) | Not in the Git repository; offered as archives on the project's GitHub Release for reproducing its results. No PIAD licence was found, so the terms for redistributing models trained on it are unclear (see `industrial-models/README.md`). |
 
-## Pretrained weights (downloaded from their sources, not re-hosted)
+## Pretrained weights (included in the model archive `piad-models-efficientad-and-pretrained.zip`, unchanged)
 
 | Asset | Licence | Source |
 |---|---|---|
 | Wide-ResNet-50-2 ImageNet weights (`timm/wide_resnet50_2.tv_in1k`, torchvision `IMAGENET1K_V1`) | BSD-3-Clause (as tagged on Hugging Face); trained on ImageNet | https://huggingface.co/timm/wide_resnet50_2.tv_in1k |
 | EfficientAD-S teacher (`pretrained_teacher_small.pth`) | Apache-2.0 (anomalib repository; no separate licence file in the release asset) | https://github.com/open-edge-platform/anomalib/releases/tag/efficientad_pretrained_weights |
-| Qwen3-4B-Instruct-2507 (optional) | Apache-2.0 | https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507 |
 
 ## Methods and main libraries
 
@@ -31,7 +30,13 @@ decision for the project authors.
 | PyTorch 2.14, torchvision 0.29 | BSD-style |
 | timm | Apache-2.0 |
 | FastAPI, Uvicorn, Pydantic | MIT / BSD-3-Clause |
-| Hugging Face Transformers (optional) | Apache-2.0 |
 
 All Python packages and exact versions are listed in the `requirements*.lock.txt` files; each package keeps its own
 licence.
+
+## Fonts and icons in the web dashboard
+
+| Asset | Licence |
+|---|---|
+| IBM Plex Sans and IBM Plex Mono (Latin-1 subsets, `src/piad_ec/app/static/fonts/`) | SIL Open Font License 1.1; full text in `src/piad_ec/app/static/fonts/OFL-IBM-Plex.txt` |
+| Interface icons (`src/piad_ec/app/static/js/icons.js`) | Drawn for this project |

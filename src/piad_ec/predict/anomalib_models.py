@@ -10,7 +10,7 @@ only (EVALUATION_PROTOCOL.md §5), so the adapters return the models' RAW output
 Higher = more anomalous for both. No normalisation, no thresholding, no labels.
 
 Pretrained weights are never downloaded implicitly: the backbone is built with ``pre_trained=False`` and
-weights are loaded from a local file whose SHA-256 must match ``configs/models/weights.yaml``. Random-init
+weights are loaded from a local file whose SHA-256 must match ``industrial-models/configs/weights.yaml``. Random-init
 backbones are allowed only with ``allow_random_init=True`` (software tests of the adapter).
 """
 from __future__ import annotations
@@ -80,7 +80,7 @@ def verify_weights(path: Path, sha256: str) -> None:
     path = Path(path)
     if not path.is_file():
         raise FileNotFoundError(f"pretrained weights not found at {path}. They are not downloaded automatically; "
-                                "see docs/MODEL_SETUP.md (scripts/download_pretrained.sh).")
+                                "install them with: python scripts/download_models.py (industrial-models/README.md).")
     got = sha256_file(path)
     if got != sha256:
         raise ValueError(f"weights checksum mismatch for {path}: {got} != {sha256}")

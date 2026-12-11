@@ -44,8 +44,6 @@ scripts/demo.sh up camdemo         # about 50 s; wait for "PIAD Inspect is ready
 ```
 
 - `camdemo` is a separate instance, so camera inspections never mix with the main demonstration's records.
-- Start **without** `--llm`. This demonstration does not use the assistant, and the GPU stays free for inspecting the
-  frames.
 - Note the port in the `Dashboard:` line (`8000` unless you chose another).
 
 ## 3. On the laptop: open the SSH tunnel

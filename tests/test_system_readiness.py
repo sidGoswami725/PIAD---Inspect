@@ -268,7 +268,7 @@ def test_ops_up_and_down_start_and_stop_the_real_stack(data_root):
     try:
         assert st["startup_s"]["cloud_service"] > 0 and st["dashboard_url"] == f"http://127.0.0.1:{app_port}/app/"
         assert any("EXPERIMENTAL" in m.upper() or "experimental" in m for m in st["summary"]["edge_models"])
-        assert st["summary"]["assistant"].startswith(("offline", "llm"))
+        assert st["summary"]["assistant"].startswith("rule-based")
         s = ops.status("smoke")
         assert s["running"] and s["cloud_alive"] and s["readiness"] == "ready"
         img = (PROJECT_ROOT / "data" / "demo" / "parts-line-v1" / "parts_line_002.png").read_bytes()   # stored edge score uncertain
@@ -316,20 +316,3 @@ def test_cloud_stop_start_and_present_need_a_running_stack(data_root):
     from app_helpers import free_port
     with pytest.raises(ops.OpsError, match="not ready"):
         run_sequence("demo", free_port(), pause=lambda t: None, say=lambda m: None)
-
-
-def test_optional_language_model_checks_are_warnings_only(tmp_path):
-    from piad_ec.config import load_yaml
-    c = load_yaml("configs/assistant/llm_server.yaml")
-    bad = tmp_path / "llm.yaml"
-    bad.write_text(yaml.safe_dump({**c, "model": {**c["model"], "dir": "models/llm/does-not-exist"}}))
-    res = ops.llm_checks(ops_free_port(), str(bad))
-    assert [r["name"] for r in res][:2] == ["local language model: packages", "local language model: files"]
-    files = res[1]
-    assert files["status"] == "warn" and "missing" in files["detail"] and files["fix"]
-    assert all(r["status"] in ("ok", "warn") for r in res)                  # never a failure: the LLM is optional
-    import tempfile
-    d = Path(tempfile.mkdtemp())
-    (d / "logs").mkdir()
-    proc, why = ops._start_llm(d, dict(os.environ), ops_free_port(), str(bad), quick=True)
-    assert proc is None and "missing" in why                                # refused before starting anything

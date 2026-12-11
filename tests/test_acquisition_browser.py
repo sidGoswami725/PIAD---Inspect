@@ -36,7 +36,7 @@ def served(tmp_path):
 def page(chrome: HeadlessChrome, url: str):
     chrome.open(f"{url}/acquisition")
     chrome.wait_for("document.getElementById('category').options.length > 0 && "
-                    "document.getElementById('chip-backend').textContent.includes('ready')")
+                    "document.getElementById('chip-backend').dataset.state === 'ready'")
 
 
 def session_state(chrome):
@@ -101,6 +101,9 @@ def test_no_camera_is_reported_and_no_session_is_created(served):
     ctx, srv = served
     with HeadlessChrome(fake_camera=False) as c:          # the workstation has no camera
         page(c, srv.url)
+        n = c.eval("navigator.mediaDevices.enumerateDevices().then(d => d.filter(x => x.kind === 'videoinput').length)")
+        if n:                                              # e.g. a laptop with a built-in webcam: the path cannot occur
+            pytest.skip(f"this computer has {n} physical camera(s); the no-camera path needs a machine without one")
         c.click("tab-browser_camera")
         c.click("cam-enable")
         c.wait_for("document.getElementById('message').textContent.includes('No camera found')")

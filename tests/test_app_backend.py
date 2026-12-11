@@ -458,14 +458,14 @@ def test_uvicorn_serves_the_app_and_handles_concurrent_http_requests(tmp_path):
 @pytest.mark.skipif(os.environ.get("PIAD_GPU_TESTS") != "1", reason="set PIAD_GPU_TESTS=1 (loads the real edge model)")
 def test_real_edge_model_reproduces_stored_pilot_scores(tmp_path):
     import csv
-    from piad_ec import PROJECT_ROOT
+    from piad_ec import prediction_file
     from piad_ec.config import dataset_root, load_yaml
     cfg = load_config(write_config(tmp_path, edge="local", cloud="none"), env={})
     ctx = build_context(cfg)
     app = create_app(ctx)
     try:
         stored = {}
-        with open(PROJECT_ROOT / "predictions" / "20261110T132615Z_07_predict" / "image_scores.csv", newline="") as fh:
+        with open(prediction_file("20261110T132615Z_07_predict"), newline="") as fh:
             for r in csv.DictReader(fh):
                 if r["category_key"] == PARTS and r["split"] == "test":
                     stored[r["rel_path"]] = float(r["score"])

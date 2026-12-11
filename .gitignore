@@ -8,23 +8,36 @@ __pycache__/
 # Secrets / local settings (copy .env.example to .env and edit; never commit it)
 .env
 
-# Model files: supplied separately (docs/MODEL_SETUP.md). Only the checksum manifest is tracked.
-models/*
-!models/MODEL_FILES.sha256
+# Model weights (about 3 GB): downloaded by scripts/download_models_windows.ps1 from the GitHub Release
+# (industrial-models/README.md). The model configurations, registry, thresholds and checksum manifest are tracked.
+industrial-models/checkpoints/
+industrial-models/pretrained/
+industrial-models/_downloads/
+# release build output (model archives for the GitHub Release)
+dist/
 
 # PIAD dataset (if placed or linked inside the project) and the demo images copied from it (licence unclear)
 data/PIAD_dataset
 data/demo/*/
 data/demo/*.tmp/
 
-# Runtime data: inspection databases, images, heatmaps, logs, archives
+# Runtime data: inspection databases, images, heatmaps, logs, archives; the user's own image folder
 data/app/
+data/images/
 
-# Output of the end-to-end system test (scripts/30_system_e2e.py)
+# Run outputs (reproduction runs, prediction runs, the end-to-end system test scripts/30_system_e2e.py)
 reports/
-runs/30_system_e2e/
+runs/
+predictions/
 docs/EXPERIMENT_REGISTRY.md
 
 # other local env files (secrets)
 .env.*
 !.env.example
+
+# editor / OS clutter
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+*.log

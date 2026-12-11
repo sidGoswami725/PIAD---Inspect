@@ -1,6 +1,6 @@
 """Restricted, read-only query functions of the assistant.
 
-These functions are the ONLY way the assistant (offline rules or a language model) reads data. Each one validates its
+These functions are the ONLY way the assistant reads data. Each one validates its
 parameters (time ranges, categories, outcomes, source types, inspection / session ids, limits), calls the existing
 services (Phase 6.5 analytics, inspection views, system status) and returns:
 
@@ -13,6 +13,7 @@ or accepts SQL. Times are UTC; ranges are [since, until) on the inspection creat
 from __future__ import annotations
 
 import re
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Callable
@@ -140,6 +141,13 @@ class Tools:
                   "(edge EfficientAD-S in the backend, cloud PatchCore service), inspected categories, routing rules with the "
                   "active thresholds, decision deadline and cloud wait, outcomes and actuator, image sources and known limits.",
                   {}, self.project_overview)
+        self._add("machine_info", "The inspection station: this computer's processor, cores, memory and operating system, the "
+                  "compute device of each model, uptime, the active acquisition session with its pacing, and stored-data "
+                  "volume.", {}, self.machine_info)
+        self._add("maintenance_checks", "Rule-based maintenance and operations checks for a time range, each with the stored "
+                  "figures that triggered it and a suggested check (cloud availability, REVIEW and SYSTEM_FAILURE shares, "
+                  "deadline misses, late cloud results, frame drops, read failures, categories with high or rising reject "
+                  "rates, storage). Suggestions are checks to perform, not diagnosed causes.", {**rng}, self.maintenance_checks)
         self._add("explain_terms", "Definitions of outcomes, routing states, metrics and system terms used by this application.",
                   {"terms": {"type": "array", "items": {"type": "string"}}}, self.explain_terms)
 
@@ -148,7 +156,7 @@ class Tools:
                                                        "required": required or [], "additionalProperties": False}, fn)
 
     def specs(self) -> list[dict]:
-        """Tool definitions for a language-model provider."""
+        """Name, description and parameter schema of every query function (listed by the assistant status)."""
         return [{"name": t.name, "description": t.description, "input_schema": t.schema} for t in self.registry.values()]
 
     def call(self, name: str, params: dict | None) -> dict:
@@ -394,19 +402,38 @@ class Tools:
         rows = [["outcome", d.get("outcome")], ["decided by", d.get("source")], ["basis", d.get("basis")],
                 ["routing state", d.get("route_state")], ["reason", d.get("reason")], ["edge score", d.get("edge_score")],
                 ["cloud score", d.get("cloud_score")], ["cloud status", d.get("cloud_status")],
-                ["thresholds", f"normal <= {t.get('normal_at_or_below')}, anomaly > {t.get('anomaly_above')}, cloud reject > {t.get('cloud_tau')}"],
+                ["thresholds", f"PatchCore only (no edge model), cloud reject > {t.get('cloud_tau')}" if t.get("cloud_only") else
+                 f"normal <= {t.get('normal_at_or_below')}, anomaly > {t.get('anomaly_above')}, cloud reject > {t.get('cloud_tau')}"],
                 ["policy", f"{d.get('policy_id')} ({d.get('policy_status')})"], ["decision latency ms", d.get("latency_ms")],
                 ["deadline met", d.get("deadline_met")], ["actuator command", (v["actuation"] or {}).get("command")],
                 ["category", v["category_key"]], ["source", v["source_type"]], ["file", v["filename"]],
                 ["created (UTC)", v["created_utc"]], ["session", v["session_id"]]]
+        regions, reg_rows = [], []
+        for p in v["predictions"]:
+            rg = (p.get("heatmap") or {}).get("regions")
+            if p["late"] or not rg or not rg.get("regions"):
+                continue
+            regions.append({"role": p["role"], "spread": rg["spread"], "hot_area_pct": rg["hot_area_pct"],
+                            "regions": [{k: r[k] for k in ("location", "area_pct", "bbox", "peak")} for r in rg["regions"]]})
+            for r in rg["regions"]:
+                reg_rows.append([p["role"], r["location"], r["area_pct"], ", ".join(f"{x:.2f}" for x in r["bbox"]),
+                                 round(r["peak"], 4)])
+        facts = [{"title": f"Inspection {iid}", "columns": ["field", "value"], "rows": rows},
+                 {"title": "Predictions", "columns": ["role", "model", "status", "score", "late", "model ms"],
+                  "rows": [[p["role"], p["model"], p["status"], p["score"], p["late"], p["model_ms"]] for p in preds]}]
+        if reg_rows:
+            facts.append({"title": "Heatmap regions (where the anomaly map is highest)",
+                          "columns": ["model", "location", "area % of image", "box x0, y0, x1, y1 (fractions)", "peak"],
+                          "rows": reg_rows})
+        notes = ["The routing explanation is the stored decision trace; it states which thresholds applied, not a physical cause."]
+        if regions:
+            notes.append("Heatmap regions show where the model's anomaly map is highest (at or above half of its own range). "
+                         "Every map has a hottest area, also for an accepted part; only the score against the threshold decides.")
         return {"range": None, "data": {"inspection_id": iid, "decision": d, "routing_explanation": v["routing_explanation"],
-                                        "predictions": preds, "events": [{"kind": e["kind"], "utc": e["utc"], "detail": e["detail"]} for e in v["events"]],
+                                        "predictions": preds, "heatmap_regions": regions,
+                                        "events": [{"kind": e["kind"], "utc": e["utc"], "detail": e["detail"]} for e in v["events"]],
                                         "timeline": v["timeline"]},
-                "facts": [{"title": f"Inspection {iid}", "columns": ["field", "value"], "rows": rows},
-                          {"title": "Predictions", "columns": ["role", "model", "status", "score", "late", "model ms"],
-                           "rows": [[p["role"], p["model"], p["status"], p["score"], p["late"], p["model_ms"]] for p in preds]}],
-                "links": [{"label": "inspection record", "href": f"/app/#/inspection/{iid}"}],
-                "notes": ["The routing explanation is the stored decision trace; it states which thresholds applied, not a physical cause."]}
+                "facts": facts, "links": [{"label": "inspection record", "href": f"/app/#/inspection/{iid}"}], "notes": notes}
 
     def list_sessions(self, since=None, until=None, preset=None, limit=10) -> dict:
         r = self.range(since, until, preset)
@@ -482,8 +509,10 @@ class Tools:
             cats.append({"category": k, "edge_model": self.ctx.edge_models.get(k, {}).get("registry_id"),
                          "edge_status": self.ctx.edge_models.get(k, {}).get("status"),
                          "cloud_model": self.ctx.cloud_models.get(k, {}).get("registry_id"), "policy": pol.policy_id,
-                         "policy_status": pol.status, "edge_normal_at_or_below": round(t["normal_at_or_below"], 4),
-                         "edge_anomaly_above": round(t["anomaly_above"], 4), "cloud_reject_above": round(t["cloud_tau"], 4)})
+                         "policy_status": pol.status, "cloud_only": pol.cloud_only,
+                         "edge_normal_at_or_below": None if pol.cloud_only else round(t["normal_at_or_below"], 4),
+                         "edge_anomaly_above": None if pol.cloud_only else round(t["anomaly_above"], 4),
+                         "cloud_reject_above": round(t["cloud_tau"], 4)})
         deadline = None if pl.deadline_ms is None else int(pl.deadline_ms)
         wait = None if pl.cloud_timeout_ms is None else int(pl.cloud_timeout_ms)
         rows = [
@@ -503,9 +532,12 @@ class Tools:
             ["maximum PatchCore wait", f"{wait} ms" if wait is not None else "none"],
             ["actuator", "simulated reject gate: commands PASS, REJECT, HOLD_FOR_REVIEW, SAFE_HOLD are recorded, no device moves"],
             ["image sources", "folder replay, single-image upload, browser camera, device camera"],
-            *[[f"category {c['category']}", f"edge {c['edge_model']} ({c['edge_status']}), cloud {c['cloud_model']}; "
-                                           f"policy {c['policy']} ({c['policy_status']}): normal <= {c['edge_normal_at_or_below']}, "
-                                           f"anomaly > {c['edge_anomaly_above']}, cloud reject > {c['cloud_reject_above']}"] for c in cats],
+            *[[f"category {c['category']}",
+               (f"PatchCore only (no edge model), cloud {c['cloud_model']}; policy {c['policy']} ({c['policy_status']}): "
+                f"cloud reject > {c['cloud_reject_above']}") if c["cloud_only"] else
+               (f"edge {c['edge_model']} ({c['edge_status']}), cloud {c['cloud_model']}; "
+                f"policy {c['policy']} ({c['policy_status']}): normal <= {c['edge_normal_at_or_below']}, "
+                f"anomaly > {c['edge_anomaly_above']}, cloud reject > {c['cloud_reject_above']}")] for c in cats],
             ["known limits", "the edge model is an experimental pilot and sensitive to lighting; routing thresholds are a DEMO "
                              "policy derived from validation images; photos of other objects are outside the training data"],
         ]
@@ -513,6 +545,117 @@ class Tools:
                                         "edge_device": cfg.edge.device},
                 "facts": [{"title": "PIAD Inspect: how it works (active configuration)", "columns": ["item", "value"], "rows": rows}],
                 "notes": ["Taken from the running configuration and model registry."]}
+
+    def machine_info(self) -> dict:
+        from piad_ec.app.machine import host_info
+        h = host_info()
+        cfg = self.ctx.cfg
+        act = self.ctx.acquisition.manager.active() if self.ctx.acquisition else None
+        st = self.ctx.db.table_counts()
+        up_s = time.monotonic() - self.ctx.started_monotonic
+        pace = None
+        if act is not None:
+            c = act.spec.config
+            pace = {"source": act.spec.source_type, "state": act.state, "interval_ms": c.get("interval_ms"),
+                    "speed": c.get("speed"), "effective_interval_ms": c.get("effective_interval_ms")}
+        n_edge = sum(1 for p in self.ctx.policies.values() if not p.cloud_only)
+        rows = [["processor", h["processor"]], ["logical cores", h["logical_cores"]],
+                ["memory total GB", h["memory_total_gb"]], ["memory available GB", h["memory_available_gb"]],
+                ["operating system", h["operating_system"]],
+                ["edge model device (EfficientAD-S)", str(cfg.edge.device or "default")],
+                ["cloud model service (PatchCore)", "separate inference service on this station"],
+                ["categories with edge + cloud models", n_edge],
+                ["categories inspected by PatchCore only", len(self.ctx.policies) - n_edge],
+                ["decision deadline ms", cfg.pipeline.deadline_ms], ["PatchCore wait ms", cfg.pipeline.cloud_timeout_ms],
+                ["actuator", "simulated reject gate (commands are recorded; nothing moves)"],
+                ["uptime s", round(up_s)], ["stored inspections", st["items"]], ["stored sessions", st["sessions"]],
+                ["active session", f"{pace['source']} {pace['state']}, one image every "
+                                   f"{round(pace['effective_interval_ms'] or 0)} ms" if pace and pace.get("effective_interval_ms") is not None
+                 else (f"{pace['source']} {pace['state']}" if pace else "none")]]
+        return {"range": None, "data": {"host": h, "edge_device": cfg.edge.device, "deadline_ms": cfg.pipeline.deadline_ms,
+                                        "cloud_timeout_ms": cfg.pipeline.cloud_timeout_ms, "uptime_s": round(up_s),
+                                        "stored": st, "active_session": pace},
+                "facts": [{"title": "Inspection station (this computer, now)", "columns": ["item", "value"], "rows": rows}],
+                "notes": ["Host name, user, addresses and file locations are not reported."]}
+
+    def maintenance_checks(self, since=None, until=None, preset=None) -> dict:
+        """Deterministic checks over the stored records. Every finding carries its figures; the suggestion is an action
+        to verify, never a diagnosed cause."""
+        r = self.range(since, until, preset)
+        a = self._analytics(r)
+        q, rel, acq = a["quality"], a["reliability"], a["acquisition"]["date_range_split"]
+        n = q["inspections"]
+        out = []
+
+        def add(sev, area, finding, check, evidence):
+            out.append({"severity": sev, "area": area, "finding": finding, "suggested_check": check, "evidence": evidence})
+        if n == 0:
+            add("info", "data", f"no inspections were recorded in {r['label']}", "run a session or widen the time range", {"inspections": 0})
+        cloud_bad = rel["cloud_timeouts"] + rel["cloud_unavailable"] + rel["cloud_backlog_full"] + rel["cloud_no_time_left"]
+        if cloud_bad:
+            add("action", "cloud model service", f"{cloud_bad} of {rel['escalated']} escalated inspections got no PatchCore "
+                f"verdict in time (timeouts {rel['cloud_timeouts']}, unavailable {rel['cloud_unavailable']}, backlog full "
+                f"{rel['cloud_backlog_full']}, no time left {rel['cloud_no_time_left']})",
+                "check that the PatchCore service is running and not overloaded; slow the line down (longer interval) if "
+                "the backlog or the deadline is the limit", {"no_cloud_verdict": cloud_bad, "escalated": rel["escalated"]})
+        rs = q["review_share"]
+        if not rs["no_data"] and rs["numerator"] and rs["value"] >= 0.05:
+            add("warning", "manual review load", f"{rs['numerator']} of {rs['denominator']} inspections ({100 * rs['value']:.1f} %) "
+                "are waiting for a person (REVIEW)", "work through the REVIEW queue; a high share usually follows cloud "
+                "unavailability", {"review": rs["numerator"], "inspections": rs["denominator"]})
+        if rel["system_failures"]:
+            add("action", "models", f"{rel['system_failures']} inspections ended in SYSTEM_FAILURE (no valid model score)",
+                "open one of them and check the model status on the System page and the error events",
+                {"system_failures": rel["system_failures"]})
+        if rel["deadline_missed"]:
+            add("warning", "timing", f"{rel['deadline_missed']} decisions missed the decision deadline of "
+                f"{self.ctx.cfg.pipeline.deadline_ms} ms", "reduce the line speed (increase the interval) or reduce other "
+                "load on this computer", {"deadline_missed": rel["deadline_missed"], "deadline_ms": self.ctx.cfg.pipeline.deadline_ms})
+        if rel["late_cloud_records"]:
+            add("info", "timing", f"{rel['late_cloud_records']} PatchCore results arrived after the decision was final",
+                "these were recorded but did not change decisions; frequent late results mean PatchCore is slower than "
+                "the allowed wait on this hardware", {"late_cloud_records": rel["late_cloud_records"]})
+        if acq["frames_dropped_all_sources"]:
+            add("warning", "camera", f"{acq['frames_dropped_all_sources']} camera frames were dropped because inspection "
+                "could not keep up", "increase the camera interval", {"frames_dropped": acq["frames_dropped_all_sources"]})
+        if acq["read_failures"]:
+            add("warning", "image source", f"{acq['read_failures']} images could not be read", "check the image files of "
+                "the folder (format, corruption) or the camera connection", {"read_failures": acq["read_failures"]})
+        for c in a["by_category"]:
+            dr = c["defect_rate"]
+            if not dr["no_data"] and dr["denominator"] >= 20 and dr["value"] >= 0.2:
+                add("warning", f"category {c['category_key']}", f"{dr['numerator']} of {dr['denominator']} model verdicts "
+                    f"({100 * dr['value']:.1f} %) were REJECT", "look at the rejected parts of this category (heatmaps) and "
+                    "check the upstream process, the material and the camera set-up for this product",
+                    {"category": c["category_key"], "reject": dr["numerator"], "verdicts": dr["denominator"]})
+        if r["since"] is not None:                      # rising reject rate: this range against the 7 days before it
+            from datetime import datetime as _dt
+            s0 = _dt.fromisoformat(r["since"].replace("Z", "+00:00"))
+            prev = compute(self.ctx, since=(s0 - timedelta(days=7)).isoformat(), until=r["since"])
+            before = {c["category_key"]: c["defect_rate"] for c in prev["by_category"]}
+            for c in a["by_category"]:
+                now_, b = c["defect_rate"], before.get(c["category_key"])
+                if (b and not now_["no_data"] and not b["no_data"] and now_["denominator"] >= 20 and b["denominator"] >= 20
+                        and now_["value"] >= 2 * b["value"] and now_["value"] - b["value"] >= 0.05):
+                    add("warning", f"category {c['category_key']}", f"reject rate rose to {100 * now_['value']:.1f} % "
+                        f"({now_['numerator']} of {now_['denominator']}) from {100 * b['value']:.1f} % ({b['numerator']} of "
+                        f"{b['denominator']}) in the 7 days before", "check what changed on this product line (tooling, "
+                        "material batch, lighting, camera position)", {"category": c["category_key"]})
+        st = self.ctx.db.table_counts()
+        if st["items"] >= 20000:
+            add("info", "storage", f"{st['items']} inspections are stored", "export and delete old sessions on the Data "
+                "page to keep the database small", {"inspections_stored": st["items"]})
+        if any(p.status == "demo" for p in self.ctx.policies.values()):
+            add("info", "configuration", "the routing thresholds are a DEMO policy derived from validation images",
+                "validate the thresholds on parts from this line before relying on the reject rates", {})
+        sev_rank = {"action": 0, "warning": 1, "info": 2}
+        out.sort(key=lambda x: sev_rank[x["severity"]])
+        rows = [[x["severity"], x["area"], x["finding"], x["suggested_check"]] for x in out]
+        return {"range": r, "data": {"checks": out, "inspections": n},
+                "facts": [{"title": f"Maintenance and operations checks · {r['label']}",
+                           "columns": ["severity", "area", "finding (stored figures)", "suggested check"], "rows": rows}],
+                "notes": ["Suggested checks are actions to verify. The records contain scores, thresholds and timings, not "
+                          "physical causes."]}
 
     def explain_terms(self, terms: list | None = None) -> dict:
         keys = list(GLOSSARY)

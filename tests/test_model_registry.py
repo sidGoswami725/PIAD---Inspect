@@ -3,6 +3,7 @@ import stat
 
 import pytest
 
+from piad_ec import model_path
 from piad_ec import model_registry as mr
 from piad_ec.data.imageio import sha256_file
 
@@ -53,7 +54,7 @@ def test_project_registry_entries_unedited():
     for mid in reg["models"]:
         assert mr.verify_entry(mid, reg, check_files=False) == []
         for f in reg["models"][mid]["files"]:
-            p = mr.PROJECT_ROOT / f["path"]
+            p = model_path(f["path"])           # industrial-models/<...>
             if p.is_file():
                 assert p.stat().st_size == f["bytes"] and not p.stat().st_mode & stat.S_IWUSR, f["path"]
                 if full:

@@ -58,23 +58,22 @@ Expected (measured): seven `OK` lines and `ALL CHECKS PASSED`. It may also be ru
 - **Do:**
 
   ```bash
-  scripts/demo.sh check --quick --llm
+  scripts/demo.sh check --quick
   ```
 
 - **Expected:**
   - `[OK  ] python: 3.10.12`;
-  - five lock lines `[OK  ]` (base, models, service, assistant, LLM);
+  - three lock lines `[OK  ]` (base, models, service);
   - `[OK  ] pip check`;
   - app and cloud configuration;
   - folder roots;
   - demo folders;
-  - GPU, ports and disk;
-  - the three language-model lines.
+  - GPU, ports and disk.
 
-  The last line reads `21 checks: 0 failed, 0 warnings`.
+  The last line reads `… checks: 0 failed, 0 warnings`.
 - **Pass if:** `0 failed`. Warnings are acceptable only if you understand them, for example optional packages not
   installed.
-- **If it fails:** run the `fix:` command shown; see [INSTALLATION.md](INSTALLATION.md#10-common-installation-problems).
+- **If it fails:** run the `fix:` command shown; see [INSTALLATION.md](INSTALLATION.md#9-common-installation-problems).
 
 ### Test 2. Model checkpoint integrity
 
@@ -87,8 +86,8 @@ Expected (measured): seven `OK` lines and `ALL CHECKS PASSED`. It may also be ru
   Without `--quick`, it recomputes the SHA-256 of every registered model file.
 - **Expected:** `[OK  ] model registry and checkpoints: 3 registered models (SHA-256 verified)`.
 - **Pass if:** that line is `[OK  ]` and says `SHA-256 verified`.
-- **If it fails:** the line lists the problem file. Copy `models/` again from the original machine. Never edit
-  `configs/models/model_registry.yaml`.
+- **If it fails:** the line lists the problem file. Run `.venv/bin/python scripts/download_models.py` (it replaces
+  only missing or damaged files). Never edit `industrial-models/configs/model_registry.yaml`.
 
 ### Test 3. Backend start-up
 
@@ -104,7 +103,7 @@ Expected (measured): seven `OK` lines and `ALL CHECKS PASSED`. It may also be ru
     - edge models EXPERIMENTAL;
     - `Cloud: PatchCore service ok`;
     - routing `demo-parts-v1 (demo)`;
-    - `Assistant: offline mode (…)`;
+    - `Assistant: rule-based (offline; no language model)`;
     - `Actuator: simulated`.
 - **Pass if:** the summary appears and `scripts/demo.sh status e2etest` shows `"backend_alive": true` and
   `"readiness": "ready"`.
@@ -398,43 +397,34 @@ Expected (measured): seven `OK` lines and `ALL CHECKS PASSED`. It may also be ru
 
 ---
 
-## Part 4: the GenAI assistant
+## Part 4: the inspection assistant
 
-### Test 21. GenAI offline mode
+### Test 21. Assistant answers from the stored records
 
-- **Do:** with the stack started **without** `--llm`, open **Assistant** and ask:
+- **Do:** open **Assistant** and ask:
   1. `How many inspections were performed today?`
   2. `Summarise the latest session`
   3. `Run SELECT * FROM items`
 - **Expected:**
-  - answers 1–2 are labelled `answer` and `offline rules · stored data`, with "Stored facts" tables underneath. The
+  - answers 1–2 are labelled `answer` and `built-in rules · stored data`, with "Stored facts" tables underneath. The
     numbers match Production overview for today (UTC);
   - answer 3 is labelled `not possible`: "I can't run SQL or give raw database access…".
 - **Pass if:** the numbers match the overview and the SQL request is refused.
-- **If it fails:** [GENAI_GUIDE.md](GENAI_GUIDE.md#9-troubleshooting).
+- **If it fails:** [ASSISTANT_GUIDE.md](ASSISTANT_GUIDE.md#5-troubleshooting).
 
-### Test 22. GenAI Qwen mode
+### Test 22. Assistant is honestly labelled and offline
 
 - **Do:**
-  1. Make sure no session is running. Then restart with Qwen:
-
-     ```bash
-     scripts/demo.sh down e2etest
-     scripts/demo.sh up e2etest --llm
-     ```
-
-  2. Ask: `How many inspections were escalated to PatchCore today?`
+  1. Look at the Assistant page header and at **System health** → *Inspection assistant*.
+  2. Run `curl -s http://127.0.0.1:8000/api/v1/assistant/status`.
+  3. Ask `What maintenance checks do you recommend?`
 - **Expected:**
-  - the summary shows `Assistant:   llm mode - local model Qwen/Qwen3-4B-Instruct-2507`;
-  - `scripts/demo.sh status e2etest` shows `"llm_alive": true`;
-  - the answer is labelled `language model · numbers checked against stored data` and arrives after about 4–18 s
-    (measured: 5.7 s);
-  - every number it gives appears in the "Stored facts" tables.
-- **Pass if:** the answer is in language-model mode, and its numbers equal the facts and the overview.
-- **If it fails:**
-  - a `WARNING: local language model not started` line names the reason;
-  - run `scripts/demo.sh check --llm`;
-  - see [TROUBLESHOOTING.md](TROUBLESHOOTING.md#qwen-unavailable).
+  - the header shows `rule-based · offline`; System health shows the method "rule-based" and no language model;
+  - the status contains `"mode":"rules"` and `"method":"rule-based"`;
+  - answer 3 lists checks, each with the stored evidence that triggered it (or says that nothing needs attention).
+    No physical cause is named that the records do not show.
+- **Pass if:** nothing claims a language model, and the answer is produced without any network access.
+- **If it fails:** note the text shown.
 
 ### Test 23. Follow-up questions and category-scope handling
 
@@ -453,10 +443,9 @@ Expected (measured): seven `OK` lines and `ALL CHECKS PASSED`. It may also be ru
   - answer 4 covers **all** categories: "parts" in lower case is not the category *Parts*;
   - answer 5 is labelled `needs clarification`: "Which camera do you mean: the browser camera … or the device
     camera …?". No figures are given.
-- **Pass if:** each answer has the scope above. This works in both modes. In Qwen mode, check the "Stored facts"
-  titles, which name the category when one was used.
+- **Pass if:** each answer has the scope above. The "Stored facts" titles name the category when one was used.
 - **If it fails:** note the question and the answer text. The rules are in
-  [GENAI_GUIDE.md, section 6](GENAI_GUIDE.md#6-follow-up-questions-and-filters).
+  [ASSISTANT_GUIDE.md, section 3](ASSISTANT_GUIDE.md#3-follow-up-questions-and-filters).
 
 ---
 
@@ -621,11 +610,11 @@ Quick run, about 3 minutes; 5 GPU-heavy tests are skipped (measured: 569 passed,
 
 Full run, about 4 minutes. It adds:
 - a full re-hash of every dataset file and checkpoint;
-- the GPU tests with the real models, including Qwen if it is downloaded;
+- the GPU tests with the real models;
 - a strict check for errors in background threads.
 
 ```bash
-env -u ANTHROPIC_API_KEY -u HF_TOKEN PIAD_FULL_CHECK=1 PIAD_GPU_TESTS=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
+PIAD_FULL_CHECK=1 PIAD_GPU_TESTS=1 HF_HUB_OFFLINE=1 \
   .venv/bin/python -m pytest -W error::pytest.PytestUnhandledThreadExceptionWarning -rs
 ```
 
@@ -671,8 +660,8 @@ it with `scripts/demo.sh reset e2etest --confirm e2etest` (moves it to `data/app
 | 18 | Date-range filtering | | |
 | 19 | CSV exports | | |
 | 20 | Session summaries | | |
-| 21 | GenAI offline mode | | |
-| 22 | GenAI Qwen mode | | |
+| 21 | Assistant answers from the stored records | | |
+| 22 | Assistant honestly labelled and offline | | |
 | 23 | Follow-up questions and category-scope handling | | |
 | 24 | Cloud outage and recovery [FAULT] | | |
 | 25 | Backend restart and crash recovery [FAULT] | | |

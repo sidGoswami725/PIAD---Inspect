@@ -1,4 +1,4 @@
-"""Immutable model registry (configs/models/model_registry.yaml).
+"""Immutable model registry (industrial-models/configs/model_registry.yaml).
 
 Entries are append-only: an id is never re-used or edited, files are identified by SHA-256 and registered checkpoint
 files are made read-only on disk. Derived serving variants (e.g. coreset prefixes) are new ids that reference their
@@ -14,10 +14,15 @@ from pathlib import Path
 
 import yaml
 
-from piad_ec import PROJECT_ROOT
+from piad_ec import PROJECT_ROOT, model_config, model_path
 from piad_ec.data.imageio import sha256_file
 
-REGISTRY = PROJECT_ROOT / "configs" / "models" / "model_registry.yaml"
+REGISTRY = model_config("model_registry.yaml")
+
+
+def _file(root: Path, rel: str) -> Path:
+    """A registered file: in the models folder (industrial-models/) for the project, under ``root`` otherwise (tests)."""
+    return model_path(rel) if Path(root) == PROJECT_ROOT else Path(root) / rel
 
 
 class RegistryError(ValueError):
@@ -44,7 +49,7 @@ def add_entry(model_id: str, entry: dict, path: Path = REGISTRY, root: Path = PR
     if model_id in reg["models"]:
         raise RegistryError(f"{model_id} is already registered; registry entries are immutable")
     for f in entry.get("files", []):
-        p = root / f["path"]
+        p = _file(root, f["path"])
         if sha256_file(p) != f["sha256"]:
             raise RegistryError(f"{f['path']}: SHA-256 differs from the recorded value")
     entry = {**entry, "entry_sha256": None}
@@ -56,7 +61,7 @@ def add_entry(model_id: str, entry: dict, path: Path = REGISTRY, root: Path = PR
     os.replace(tmp, path)
     if make_read_only:
         for f in entry.get("files", []):
-            p = root / f["path"]
+            p = _file(root, f["path"])
             p.chmod(p.stat().st_mode & ~(stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH))
     return entry
 
@@ -89,7 +94,7 @@ def verify_entry(model_id: str, reg: dict | None = None, root: Path = PROJECT_RO
         probs.append(f"{model_id}: entry content changed after registration")
     if check_files:
         for f in e.get("files", []):
-            p = root / f["path"]
+            p = _file(root, f["path"])
             if not p.is_file():
                 probs.append(f"{f['path']}: missing")
                 continue
@@ -106,7 +111,7 @@ def checkpoint_for(model_id: str, category_key: str, reg: dict | None = None, ro
     e = reg["models"][model_id]
     for f in e["files"]:
         if f.get("category_key") == category_key:
-            p = root / f["path"]
+            p = _file(root, f["path"])
             if sha256_file(p) != f["sha256"]:
                 raise RegistryError(f"{f['path']}: SHA-256 changed since registration")
             return p, f["sha256"]

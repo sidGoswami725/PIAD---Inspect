@@ -185,16 +185,13 @@ def test_installed_packages_match_the_hash_locked_requirements():
     res = {r["name"]: r for r in ops.check(verify_checkpoints=False) if r["name"].startswith("lock ")}
     assert res, "no lock files checked"
     for name, r in res.items():
-        if name.startswith(("lock requirements-assistant", "lock requirements-llm")):   # optional extras (LLM mode)
-            continue
         assert r["status"] == "ok", r
     for lock, hashed in (("requirements.lock.txt", False), ("requirements-models.lock.txt", False),
-                         ("requirements-service.lock.txt", True), ("requirements-assistant.lock.txt", True),
-                         ("requirements-llm.lock.txt", True)):
+                         ("requirements-service.lock.txt", True)):
         text = (PROJECT_ROOT / lock).read_text()
         pins = [l for l in text.splitlines() if "==" in l and not l.lstrip().startswith("#")]
         assert pins and all(len(l.split("==")) == 2 for l in pins), lock          # exact pins only
-        if hashed:                                                   # the service and assistant locks are hash-locked
+        if hashed:                                                   # the service lock is hash-locked
             assert text.count("--hash=sha256:") >= len(pins), lock
 
 
@@ -213,7 +210,7 @@ def test_release_files_contain_no_private_paths_or_credentials():
     ``entry_sha256``; informational only - the code uses ``local_path``)."""
     import re
     pat = re.compile(PRIVATE)
-    skip_dirs = {".venv", "models", "data", "tests", ".git", ".pytest_cache", "__pycache__", "reports", "30_system_e2e"}  # + git-ignored outputs
+    skip_dirs = {".venv", "checkpoints", "pretrained", "data", "tests", ".git", ".pytest_cache", "__pycache__", "reports", "30_system_e2e"}  # + git-ignored outputs
     files = [f for f in PROJECT_ROOT.rglob("*") if f.is_file() and not (set(f.relative_to(PROJECT_ROOT).parts[:-1]) & skip_dirs)
              and f.suffix in {".md", ".yaml", ".yml", ".py", ".sh", ".json", ".csv", ".txt", ".toml", ".js", ".html", ".css", ".svg",
                               ".sha256", ".example", ""}]

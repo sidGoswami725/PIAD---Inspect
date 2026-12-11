@@ -3,7 +3,7 @@
 // Only a final model-based REJECT is a defect; REVIEW and SYSTEM FAILURE are shown apart and never counted as defects.
 import * as api from "./api.js";
 import { legend, segbar, stackedColumns, tableView } from "./charts.js";
-import { OUTCOME_LABEL, OUTCOMES, el, empty, fmtNum, fmtPct, fmtTime, humanize, throttle } from "./ui.js";
+import { OUTCOME_LABEL, OUTCOMES, el, empty, fmtNum, fmtPct, fmtTime, humanize, icon, throttle } from "./ui.js";
 
 const PRESETS = { "1h": ["Last hour", 3600e3], "24h": ["Last 24 hours", 86400e3], "7d": ["Last 7 days", 7 * 86400e3],
   "30d": ["Last 30 days", 30 * 86400e3], all: ["All time", null], custom: ["Custom range (UTC)", null] };
@@ -11,7 +11,7 @@ const LAT = [["edge_inference", "Edge inference"], ["cloud_inference", "Cloud in
   ["cloud_service_handler", "Cloud service handling"], ["network_and_http_overhead", "Network + HTTP overhead"],
   ["decision_all", "Decision, all"], ["decision_edge_only", "Decision, edge-only"], ["decision_escalated", "Decision, escalated"],
   ["acquisition_queue_wait", "Acquisition queue wait"], ["capture_to_decision", "Capture → decision"]];
-const SOURCES = [["", "All sources"], ["folder", "Folder"], ["browser_camera", "Browser camera"], ["device_camera", "Device camera"], ["api_upload", "API upload"]];
+const SOURCES = [["", "All sources"], ["folder", "Folder"], ["browser_camera", "Browser camera"], ["device_camera", "Device camera"], ["api_upload", "Image upload"]];
 
 const toIso = (local) => (local ? new Date(local + "Z").toISOString() : undefined);
 const toLocal = (iso) => (iso ? iso.slice(0, 16) : "");
@@ -69,15 +69,15 @@ export async function mount(root, app) {
   const custom = el("div", { class: "filters" + (rangeSel.value === "custom" ? "" : " hidden"), id: "ov-custom" },
     el("label", { class: "field" }, "From (UTC, inclusive)", sinceIn), el("label", { class: "field" }, "To (UTC, exclusive)", untilIn),
     el("div", { class: "field narrow" }, " ", el("button", { class: "btn primary", id: "ov-apply", text: "Apply", onclick: () => apply() })));
-  const expA = el("a", { class: "btn", id: "ov-export-analytics", text: "Export analytics CSV", download: "" });
-  const expI = el("a", { class: "btn", id: "ov-export-inspections", text: "Export inspections CSV", download: "" });
+  const expA = el("a", { class: "btn", id: "ov-export-analytics", download: "", title: "Counts and rates per time bucket and category" }, icon("download"), "Analytics CSV");
+  const expI = el("a", { class: "btn", id: "ov-export-inspections", download: "", title: "One row per inspection in the selected range" }, icon("download"), "Inspections CSV");
   const rangeLine = el("div", { class: "small muted", id: "ov-rangeline" });
   const body = el("div", { class: "stack", id: "ov-body" });
   root.replaceChildren(el("div", { class: "stack" },
     el("div", { class: "card" },
       el("div", { class: "filters" }, el("label", { class: "field" }, "Time range", rangeSel), el("label", { class: "field" }, "Category", catSel),
         el("label", { class: "field" }, "Source", srcSel), el("label", { class: "field narrow" }, "Trend", bucketSel),
-        el("div", { class: "field narrow" }, " ", expA), el("div", { class: "field narrow" }, " ", expI)),
+        el("div", { class: "filter-actions" }, expA, expI)),
       custom, rangeLine),
     body));
 
@@ -122,7 +122,7 @@ export async function mount(root, app) {
     if (!q.inspections) {
       body.replaceChildren(empty("No inspections in this selection",
         "Nothing has been recorded for this time range and filter, so there are no statistics to show. Start a session on the Live page, or widen the time range.",
-        el("div", null, el("a", { href: "#/live", text: "Go to Live inspection" }))), acquisitionCard(a), sessionsCard(a));
+        el("div", null, el("a", { href: "#/live", text: "Go to Live inspection" })), "chart"), acquisitionCard(a), sessionsCard(a));
       return;
     }
     const o = q.outcomes;
@@ -178,7 +178,7 @@ export async function mount(root, app) {
     return el("div", { class: "card", id: "ov-reliability" }, cardH("Operational reliability", `selected inspections · ${fmtNum(R.escalated)} escalated`),
       el("dl", { class: "kv" }, ...pairs.flatMap(([k, v]) => [el("dt", { text: k }), el("dd", { class: "num", text: fmtNum(v) })])),
       el("h3", { class: "section-title", text: "Error events of these inspections" }),
-      errs.length ? el("dl", { class: "kv" }, ...errs.flatMap(([k, v]) => [el("dt", { class: "mono", text: k }), el("dd", { class: "num", text: fmtNum(v) })]))
+      errs.length ? el("dl", { class: "kv" }, ...errs.flatMap(([k, v]) => [el("dt", { text: humanize(k) }), el("dd", { class: "num", text: fmtNum(v) })]))
         : el("p", { class: "muted small", text: "None recorded." }));
   }
 
@@ -211,7 +211,7 @@ export async function mount(root, app) {
           el("td", { class: "r", text: s.decision_latency_ms.median !== null ? `${ms(s.decision_latency_ms.median)} ms (n=${s.decision_latency_ms.n})`
             : `Insufficient samples (n=${s.decision_latency_ms.n})` }),
           el("td", null, el("a", { href: s.links.summary_json, download: "", text: "JSON" }), " · ", el("a", { href: s.links.summary_csv, download: "", text: "CSV" })))))))
-        : el("p", { class: "muted small pad-h", text: "No acquisition session has inspections in this selection (API uploads have no session)." }));
+        : el("p", { class: "muted small pad-h", text: "No acquisition session has inspections in this selection (single-image uploads have no session)." }));
   }
 
   function configCard(a) {
@@ -220,7 +220,8 @@ export async function mount(root, app) {
       el("dl", { class: "kv" },
         ...C.model_versions.flatMap((m) => [el("dt", { text: `${m.role} model` }), el("dd", { class: "mono", text: `${m.model_version} · ${fmtNum(m.n)} predictions` })]),
         ...C.routing_recorded.flatMap((r) => [el("dt", { text: `routing ${r.category_key}` }),
-          el("dd", { text: `${r.policy_id} (${r.policy_status}) · normal ≤ ${r.thresholds.normal_at_or_below.toFixed(4)} · anomaly > ${r.thresholds.anomaly_above.toFixed(4)} · ` +
+          el("dd", { text: `${r.policy_id} (${r.policy_status}) · ` + (r.thresholds.normal_at_or_below === null || r.thresholds.normal_at_or_below === undefined
+            ? "PatchCore only (no edge model) · " : `normal ≤ ${r.thresholds.normal_at_or_below.toFixed(4)} · anomaly > ${r.thresholds.anomaly_above.toFixed(4)} · `) +
             `cloud reject > ${r.thresholds.cloud_tau.toFixed(4)} · ${fmtNum(r.decisions)} decisions` })])),
       el("p", { class: "note warn small", text: "Demo routing thresholds and a pilot edge model: these figures describe this installation's recorded runs, " +
         "not a validated production line. The edge model is known to be sensitive to lighting." }));

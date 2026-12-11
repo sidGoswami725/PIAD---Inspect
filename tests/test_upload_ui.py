@@ -41,7 +41,7 @@ def made(tmp_path):
 
 def open_live(c, url):
     c.open(f"{url}/app/#/live")
-    c.wait_for("document.getElementById('chip-live').textContent === 'live: connected'", timeout=20)
+    c.wait_for("document.getElementById('chip-live').dataset.state === 'live'", timeout=20)
     c.wait_for("document.querySelectorAll('#up-category option').length > 0", timeout=20)
 
 
@@ -55,7 +55,7 @@ def choose_file(c, data: bytes, name: str, mime: str) -> None:
 def submit_and_wait(c) -> str:
     c.eval("document.getElementById('up-message').textContent = ''")
     c.click("up-submit")
-    c.wait_for("(() => { const t = document.getElementById('up-message').textContent; return t && !t.startsWith('inspecting'); })()",
+    c.wait_for("(() => { const t = document.getElementById('up-message').textContent; return t && !/^inspecting/i.test(t); })()",
                timeout=30)
     return c.text("up-message")
 
@@ -84,7 +84,7 @@ def test_upload_png_and_jpeg_go_through_the_normal_pipeline_and_into_the_history
         c.wait_for("document.getElementById('cur-title').textContent === 'Uploaded image'", timeout=15)
         # the shared inspection components: original image, edge heatmap figure, scores, decision, actuator
         c.wait_for("document.querySelector('#cur-body img') && document.querySelector('#cur-body img').complete", timeout=15)
-        assert c.text("cur-sub") == "API upload" and "phone_photo.png" in c.eval("document.getElementById('cur-body').textContent")
+        assert c.text("cur-sub") == "Image upload" and "phone_photo.png" in c.eval("document.getElementById('cur-body').textContent")
         assert "Edge heatmap (EfficientAD-S)" in c.eval("document.getElementById('cur-body').textContent")
         jpeg = io.BytesIO()
         Image.open(io.BytesIO(REJECT_IMG)).save(jpeg, "JPEG", quality=95)
@@ -171,7 +171,7 @@ def test_offline_assistant_counts_uploaded_images(made):
         s, r = jcall(app, "POST", "/api/v1/inspections", f"category={PARTS}&filename={name}", body=img)
         assert s == 201, r
     s, r = jcall(app, "POST", "/api/v1/assistant/query", body=json.dumps({"question": "How many inspections were performed today?"}).encode())
-    assert s == 200 and r["answer"]["mode"] == "offline"
+    assert s == 200 and r["answer"]["mode"] == "rules"
     assert "2 inspections" in r["answer"]["text"], r["answer"]["text"]
 
 

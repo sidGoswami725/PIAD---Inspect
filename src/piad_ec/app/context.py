@@ -102,7 +102,7 @@ def _brightness_score(frame) -> float:
 
 
 def build_context(cfg: AppConfig, *, edge=None, cloud=None, actuator=None, registry: dict | None = None,
-                  camera_backend_factory=None, assistant_provider=None, assistant_clock=None) -> AppContext:
+                  camera_backend_factory=None, assistant_clock=None) -> AppContext:
     """Assemble the application. ``edge`` / ``cloud`` / ``actuator`` / ``camera_backend_factory`` override the
     configured ones (tests)."""
     reg = registry or load_registry()
@@ -113,18 +113,22 @@ def build_context(cfg: AppConfig, *, edge=None, cloud=None, actuator=None, regis
         pol, pv = build_policy(cat, reg)
         policies[cat.category_key], prov[cat.category_key] = pol, pv
         for mid, kind in ((cat.edge_model, "edge"), (cat.cloud_model, "cloud")):
+            if mid is None:                       # PatchCore-only category: no edge model
+                continue
             e = reg["models"][mid]
             if not str(e.get("role", "")).startswith(kind):
                 raise ConfigError(f"{cat.category_key}: {mid} has role {e.get('role')}, expected a {kind} role")
             if cat.category_key not in {f["category_key"] for f in e["files"]}:
                 raise ConfigError(f"{cat.category_key}: {mid} has no checkpoint for this category")
-        ee, ce = reg["models"][cat.edge_model], reg["models"][cat.cloud_model]
-        _, esha = checkpoint_for(cat.edge_model, cat.category_key, reg)
+        ce = reg["models"][cat.cloud_model]
         _, csha = checkpoint_for(cat.cloud_model, cat.category_key, reg)
-        edge_models[cat.category_key] = {"registry_id": cat.edge_model, "role": ee["role"],
-                                         "status": model_status(ee["role"]), "note": ee.get("note", ""),
-                                         "checkpoint_sha256": esha, "loaded": False, "error": None, "device": None,
-                                         "threshold_set_id": pol.threshold_set_id}
+        if not cat.cloud_only:
+            ee = reg["models"][cat.edge_model]
+            _, esha = checkpoint_for(cat.edge_model, cat.category_key, reg)
+            edge_models[cat.category_key] = {"registry_id": cat.edge_model, "role": ee["role"],
+                                             "status": model_status(ee["role"]), "note": ee.get("note", ""),
+                                             "checkpoint_sha256": esha, "loaded": False, "error": None,
+                                             "device": None, "threshold_set_id": pol.threshold_set_id}
         cloud_models[cat.category_key] = {"registry_id": cat.cloud_model, "role": ce["role"],
                                           "status": model_status(ce["role"]), "checkpoint_sha256": csha,
                                           "threshold_set_id": pol.threshold_set_id}
@@ -151,10 +155,13 @@ def build_context(cfg: AppConfig, *, edge=None, cloud=None, actuator=None, regis
     from piad_ec.app.acquisition import Acquisition
     from piad_ec.app.events import EventBus
     ctx.events = EventBus()
+    # live updates are published in decision order, starting after the decisions already stored (services.py)
+    from collections import OrderedDict
+    ctx.__dict__["_published"] = {"seq": db.latest_decision_seq(), "recent": OrderedDict()}
     ctx.acquisition = Acquisition(ctx, camera_backend_factory=camera_backend_factory)
     ctx.acquisition.manager.listeners.append(lambda view: ctx.events.publish("session", view))
     from piad_ec.assistant.service import Assistant
-    ctx.assistant = Assistant(ctx, cfg.assistant, provider=assistant_provider, clock=assistant_clock)
+    ctx.assistant = Assistant(ctx, cfg.assistant, clock=assistant_clock)
     from piad_ec.app.monitor import StatusMonitor
     ctx.monitor = StatusMonitor(ctx, cfg.cloud.status_poll_s).start()
     return ctx

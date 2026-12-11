@@ -35,14 +35,15 @@ def edge_efficientad(checkpoint: str | Path, checkpoint_sha256: str, category_ke
                      model_version: str, timeout_ms: float | None = None, device: str | None = None,
                      threshold_set_id: str | None = None):
     """EfficientAD-S edge predictor from a saved (pilot) checkpoint; the checkpoint hash is verified."""
+    from piad_ec import model_config
     from piad_ec.config import config_hash, load_yaml
     from piad_ec.data.imageio import sha256_file
     from piad_ec.inference.predictor import SingleImagePredictor
     from piad_ec.predict.factory import build_factory
     if sha256_file(Path(checkpoint)) != checkpoint_sha256:
         raise ValueError(f"{checkpoint}: SHA-256 differs from {checkpoint_sha256}")
-    cfg = load_yaml("configs/models/efficientad.yaml")
-    factory, _ = build_factory(cfg, int(cfg.get("seed", 0)), load_yaml("configs/models/weights.yaml"), device)
+    cfg = load_yaml(model_config("efficientad.yaml"))
+    factory, _ = build_factory(cfg, int(cfg.get("seed", 0)), load_yaml(model_config("weights.yaml")), device)
     m = factory(None)
     m.load(Path(checkpoint))
     return SingleImagePredictor(m, role="edge", model_version=model_version, checkpoint_sha256=checkpoint_sha256,

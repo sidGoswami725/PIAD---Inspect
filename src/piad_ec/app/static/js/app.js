@@ -5,16 +5,19 @@
 //    reconnects, and the server replays exactly the decisions that were missed (no duplicates, nothing lost).
 //  - If the connection is closed for good (e.g. the backend was restarted and refused the stream), a new EventSource
 //    is opened with ?since=<last id> after a back-off; pages receive `resync` and reload their state from the API.
+// Status chips keep a machine-readable state in data-state (ready / degraded / not_ready / unreachable; live /
+// connecting / reconnecting / offline) next to the text shown to the operator.
 import * as api from "./api.js";
-import { $, el } from "./ui.js";
+import { $, el, setChip, sentence } from "./ui.js";
 
 const PAGES = {
-  live: { title: "Live inspection", sub: "Acquire images and watch every part inspected and decided in real time", load: () => import("./live.js") },
-  overview: { title: "Production overview", sub: "Throughput, outcomes, quality and latency for any time range", load: () => import("./overview.js") },
-  history: { title: "Inspection history", sub: "Every stored inspection, searchable and exportable", load: () => import("./history.js") },
+  live: { title: "Live inspection", sub: "Run the line: choose an image source, watch every part inspected and decided", load: () => import("./live.js") },
+  history: { title: "Inspection history", sub: "Every recorded inspection: search, review, export or remove", load: () => import("./history.js") },
   inspection: { title: "Inspection detail", sub: "Complete record of one inspection decision", load: () => import("./detail.js"), nav: "history" },
-  system: { title: "System health", sub: "Services, models, routing policy and measured latency", load: () => import("./system.js") },
-  assistant: { title: "Assistant", sub: "Ask questions about recorded inspections and how the system works", load: () => import("./assistant.js") },
+  overview: { title: "Production overview", sub: "Throughput, outcomes, quality and latency for any time range", load: () => import("./overview.js") },
+  assistant: { title: "Assistant", sub: "Ask about results, defects and maintenance (rule-based answers from the stored records)", load: () => import("./assistant.js") },
+  system: { title: "System health", sub: "Services, models, routing policy, station hardware and measured latency", load: () => import("./system.js") },
+  data: { title: "Data management", sub: "Storage use, exports and safe removal of recorded inspections", load: () => import("./data.js") },
 };
 
 // ------------------------------------------------------------------ tiny event hub
@@ -52,7 +55,7 @@ function connect() {
   });
   es.addEventListener("session", (e) => { const v = JSON.parse(e.data); emit("session", v); renderSessionChip(v); });
   es.addEventListener("resync", (e) => emit("resync", JSON.parse(e.data)));
-  // Phase 6.7: the backend re-checks the cloud every ~2 s and pushes a change at once (no 10-15 s status-bar lag)
+  // the backend re-checks the cloud every ~2 s and pushes a change at once
   es.addEventListener("system", (e) => { const d = JSON.parse(e.data); refreshStatus(); emit("system", d); });
   es.addEventListener("error", () => {
     if (live.downSince === null) live.downSince = Date.now();
@@ -69,50 +72,45 @@ function connect() {
 
 function setLive(state) {
   live.state = state;
-  const c = $("chip-live");
-  c.textContent = { live: "live: connected", connecting: "live: connecting", reconnecting: "live: reconnecting", offline: "live: offline" }[state];
-  c.className = "chip " + (state === "live" ? "ok" : state === "offline" ? "bad" : "warn");
+  setChip("chip-live", state, { live: "Connected", connecting: "Connecting", reconnecting: "Reconnecting", offline: "Offline" }[state],
+    state === "live" ? "ok" : state === "offline" ? "bad" : "warn");
   emit("connection", { state });
 }
 
 // ------------------------------------------------------------------ status bar
-let backendOk = null;
+const CHECK_LABEL = { database: "the database", storage: "image storage", edge_models: "the edge models", cloud_service: "the cloud service" };
 export async function refreshStatus() {
   const r = await api.get("/health/ready");
   const banner = $("conn-banner");
-  const cb = $("chip-backend"), cc = $("chip-cloud");
   if (r.status === 0) {
-    backendOk = false;
-    cb.textContent = "backend: unreachable"; cb.className = "chip bad";
-    cc.textContent = "cloud: unknown"; cc.className = "chip";
-    banner.textContent = "The backend is not reachable. Showing the last data received; reconnecting automatically.";
+    setChip("chip-backend", "unreachable", "Unreachable", "bad");
+    setChip("chip-cloud", "unknown", "Unknown", "");
+    banner.textContent = "The inspection service is not reachable. Showing the last data received; reconnecting automatically.";
     banner.className = "banner bad";
     return;
   }
-  backendOk = true;
   const st = r.data.status;
-  cb.textContent = "backend: " + st;
-  cb.className = "chip " + (st === "ready" ? "ok" : st === "degraded" ? "warn" : "bad");
+  setChip("chip-backend", st, { ready: "Ready", degraded: "Degraded", not_ready: "Not ready" }[st] || sentence(st),
+    st === "ready" ? "ok" : st === "degraded" ? "warn" : "bad");
   const cs = r.data.checks.cloud_service;
-  cc.textContent = "cloud: " + (cs.ok ? "reachable" : cs.configured ? "unreachable" : "not configured");
-  cc.className = "chip " + (cs.ok ? "ok" : "bad");
+  setChip("chip-cloud", cs.ok ? "reachable" : cs.configured ? "unreachable" : "not_configured",
+    cs.ok ? "Reachable" : cs.configured ? "Unreachable" : "Not configured", cs.ok ? "ok" : "bad");
   if (st === "ready") { banner.className = "banner hidden"; banner.textContent = ""; }
   else {
     banner.className = "banner" + (st === "not_ready" ? " bad" : "");
+    const failed = Object.entries(r.data.checks).filter(([, v]) => !v.ok).map(([k]) => CHECK_LABEL[k] || sentence(k));
     banner.textContent = st === "degraded"
-      ? "Degraded: the cloud service is unavailable. Uncertain items are held for REVIEW (not accepted or rejected automatically)."
-      : "Not ready: " + Object.entries(r.data.checks).filter(([, v]) => !v.ok).map(([k]) => k).join(", ") + " failed.";
+      ? "Degraded: the cloud model is unavailable. Parts that need it are held for REVIEW; nothing is accepted or rejected on a guess."
+      : `Not ready: a problem with ${failed.join(", ")}. Inspections are paused until it is resolved.`;
   }
   const s = await api.get("/sessions/current");
   if (s.ok) renderSessionChip(s.data.session);
 }
 
 function renderSessionChip(v) {
-  const c = $("chip-session");
-  if (!v || !["created", "running", "paused", "stopping"].includes(v.state)) { c.textContent = "session: none"; c.className = "chip"; return; }
-  const src = { folder: "folder", browser_camera: "browser camera", device_camera: "device camera" }[v.source_type] || v.source_type;
-  c.textContent = `session: ${src} · ${v.state}`;
-  c.className = "chip " + (v.state === "running" ? "ok" : "warn");
+  if (!v || !["created", "running", "paused", "stopping"].includes(v.state)) { setChip("chip-session", "none", "None", ""); return; }
+  const src = { folder: "Folder", browser_camera: "Browser camera", device_camera: "Device camera" }[v.source_type] || v.source_type;
+  setChip("chip-session", v.state, `${src} · ${v.state}`, v.state === "running" ? "ok" : "warn");
 }
 
 // ------------------------------------------------------------------ router
@@ -136,10 +134,23 @@ async function route() {
   $("page-sub").textContent = page.sub || "";
   document.title = `${page.title} · PIAD Inspect`;
   const view = $("view");
-  view.replaceChildren();
+  view.replaceChildren(el("div", { class: "card" }, el("span", { class: "skel" }), el("span", { class: "skel" }), el("span", { class: "skel" })));
   const mod = await page.load();
   if (token !== current.token) return;                 // navigated away while loading
-  current.unmount = (await mod.mount(view, { param: r.param, query: r.query, on, navigate, live, refreshStatus })) || null;
+  view.replaceChildren();
+  // `alive()` lets a page stop async work that finishes after the user has navigated away
+  const alive = () => token === current.token;
+  let unmount = null;
+  try {
+    unmount = (await mod.mount(view, { param: r.param, query: r.query, on, navigate, live, refreshStatus, alive })) || null;
+  } catch (e) {
+    if (!alive()) return;                               // the page was left while it was still loading: not an error
+    console.error(e);
+    view.replaceChildren(el("div", { class: "empty" }, el("strong", { text: "This page could not be displayed" }),
+      el("div", { text: "Reload the page. If the problem continues, check System health." })));
+  }
+  if (!alive()) { if (unmount) { try { unmount(); } catch (e) { console.error(e); } } return; }
+  current.unmount = unmount;
 }
 
 async function init() {

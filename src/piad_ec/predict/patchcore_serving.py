@@ -103,7 +103,7 @@ def load_serving(model_id: str, category_key: str, device: str | None = None, re
     ratio) and the search mode come from the entry's ``serving`` section. Returns (adapter, serving_info)."""
     import json
 
-    from piad_ec import PROJECT_ROOT
+    from piad_ec import model_config, prediction_file
     from piad_ec.config import align_torch_build, config_hash, load_yaml
     from piad_ec.model_registry import RegistryError, checkpoint_for, load_registry, verify_entry
     from piad_ec.predict.factory import build_factory
@@ -117,8 +117,8 @@ def load_serving(model_id: str, category_key: str, device: str | None = None, re
     base = reg["models"][e["derived_from"]]
     if base["entry_sha256"] != e["base_entry_sha256"] or verify_entry(e["derived_from"], reg, check_files=False):
         raise RegistryError(f"{model_id}: base entry {e['derived_from']} changed")
-    mcfg = load_yaml("configs/models/patchcore.yaml")
-    factory, _ = build_factory(mcfg, int(e["seed"]), load_yaml("configs/models/weights.yaml"), device)
+    mcfg = load_yaml(model_config("patchcore.yaml"))
+    factory, _ = build_factory(mcfg, int(e["seed"]), load_yaml(model_config("weights.yaml")), device)
     m = factory(None)
     # exact hash match required; only a CUDA/CPU build label of the same PyTorch release is not a difference
     if config_hash(align_torch_build(m.config(), base.get("model_config") or {})) != e["model_config_sha256"]:
@@ -130,7 +130,7 @@ def load_serving(model_id: str, category_key: str, device: str | None = None, re
     if sv["coreset"] == "stored":
         rows = full
     else:
-        meta = json.loads((PROJECT_ROOT / "predictions" / base["predict_run"] / "predictions_manifest.json").read_text())
+        meta = json.loads((prediction_file(base["predict_run"], "predictions_manifest.json")).read_text())
         rows = prefix_rows(int(meta["categories"][category_key]["fit_summary"]["n_patch_embeddings"]), float(sv["coreset"]))
     apply_coreset_prefix(m.model, rows)
     set_search(m.model, sv["search"])

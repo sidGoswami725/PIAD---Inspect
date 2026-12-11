@@ -1,11 +1,16 @@
-# WINDOWS CPU DEMO CONFIGURATION (user decision 2026-11-14; docs/WINDOWS_SETUP.md, section 16).
-# Identical to configs/app/default.yaml except TWO timing values, so that on a CPU-only Windows PC (measured: EfficientAD-S
-# about 1.3-1.8 s, PatchCore about 0.6-1.1 s per image) uncertain images can genuinely be escalated to PatchCore:
-#   pipeline.deadline_ms       1000 -> 5000
-#   pipeline.cloud_timeout_ms   500 -> 2500
-# Everything else (models, thresholds, DEMO routing policy, REVIEW / SYSTEM_FAILURE behaviour, margin, workers, backlog,
-# image sources) is unchanged; tests/test_windows_cpu.py checks that only these two keys differ. The Linux/GPU
-# configuration default.yaml keeps 1000 / 500 ms. Used by scripts\start_windows.ps1 (not with -OriginalTiming).
+# WINDOWS CPU DEMO CONFIGURATION (docs/WINDOWS_SETUP.md, section 16). Used by scripts\start_windows.ps1 (not with
+# -OriginalTiming). Differences from configs/app/default.yaml (the Linux/GPU release file):
+#   1. Timing (user decision 2026-11-14) - on a CPU-only PC (measured: EfficientAD-S about 1.0-1.8 s, PatchCore about
+#      0.5-1.1 s per image) uncertain images can genuinely be escalated to PatchCore:
+#        pipeline.deadline_ms       1000 -> 5000
+#        pipeline.cloud_timeout_ms   500 -> 2500
+#   2. Product coverage (final upgrade 2026-12-10) - the two edge+cloud categories (Sim/CL/Parts, Real/IL/11Filter) are
+#      unchanged; the other 28 PIAD categories are added as PatchCore-ONLY categories (no edge model exists for them):
+#      every image goes to PatchCore serve-v1 and is rejected above its stored validation threshold (frr_0.05 tau of
+#      the 04_evaluate run); no valid cloud score -> REVIEW. No new threshold was computed or tuned.
+#   3. Image sources - folder sessions include sub-folders by default (the PIAD layout keeps images in images/,
+#      test/good, test/<defect>), and a local "images" folder (data/images) for the user's own pictures.
+# tests/test_windows_cpu.py checks that nothing else differs.
 description: >
   PIAD edge-cloud inspection application, workstation configuration (Phase 6). The workstation runs this backend,
   the in-process edge model and the cloud inference service; the laptop runs the browser (dashboard, browser camera).
@@ -67,6 +72,119 @@ categories:
       cloud_tau: {cloud_tau: frr_0.05}
       on_uncertain_without_cloud: review
       on_system_failure: review
+  # ---- PatchCore-only categories (WINDOWS CPU DEMO addition 2; no edge model; demo status, not production-calibrated)
+  Real/CL/01Valve:
+    cloud_model: patchcore-256-v1/real/corrected/serve-v1
+    cloud_eval_run: 20261110T173155Z_04_evaluate
+    routing: {policy_id: pc-real-cl-01valve-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Real/CL/02Tube:
+    cloud_model: patchcore-256-v1/real/corrected/serve-v1
+    cloud_eval_run: 20261110T173155Z_04_evaluate
+    routing: {policy_id: pc-real-cl-02tube-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Real/CL/03Cup:
+    cloud_model: patchcore-256-v1/real/corrected/serve-v1
+    cloud_eval_run: 20261110T173155Z_04_evaluate
+    routing: {policy_id: pc-real-cl-03cup-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Real/CL/04USB:
+    cloud_model: patchcore-256-v1/real/corrected/serve-v1
+    cloud_eval_run: 20261110T173155Z_04_evaluate
+    routing: {policy_id: pc-real-cl-04usb-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Real/CL/05Joint:
+    cloud_model: patchcore-256-v1/real/corrected/serve-v1
+    cloud_eval_run: 20261110T173155Z_04_evaluate
+    routing: {policy_id: pc-real-cl-05joint-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Real/CL/06PaperCup:
+    cloud_model: patchcore-256-v1/real/corrected/serve-v1
+    cloud_eval_run: 20261110T173155Z_04_evaluate
+    routing: {policy_id: pc-real-cl-06papercup-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Real/CL/07Lighter:
+    cloud_model: patchcore-256-v1/real/corrected/serve-v1
+    cloud_eval_run: 20261110T173155Z_04_evaluate
+    routing: {policy_id: pc-real-cl-07lighter-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Real/CL/08Cube:
+    cloud_model: patchcore-256-v1/real/corrected/serve-v1
+    cloud_eval_run: 20261110T173155Z_04_evaluate
+    routing: {policy_id: pc-real-cl-08cube-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Real/CL/09Lamp:
+    cloud_model: patchcore-256-v1/real/corrected/serve-v1
+    cloud_eval_run: 20261110T173155Z_04_evaluate
+    routing: {policy_id: pc-real-cl-09lamp-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Real/CL/10Bolt:
+    cloud_model: patchcore-256-v1/real/corrected/serve-v1
+    cloud_eval_run: 20261110T173155Z_04_evaluate
+    routing: {policy_id: pc-real-cl-10bolt-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Real/IL/12Wand:
+    cloud_model: patchcore-256-v1/real/corrected/serve-v1
+    cloud_eval_run: 20261110T173155Z_04_evaluate
+    routing: {policy_id: pc-real-il-12wand-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Real/IL/13Wheel:
+    cloud_model: patchcore-256-v1/real/corrected/serve-v1
+    cloud_eval_run: 20261110T173155Z_04_evaluate
+    routing: {policy_id: pc-real-il-13wheel-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Real/IL/14Bearing:
+    cloud_model: patchcore-256-v1/real/corrected/serve-v1
+    cloud_eval_run: 20261110T173155Z_04_evaluate
+    routing: {policy_id: pc-real-il-14bearing-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Sim/CL/Axletree:
+    cloud_model: patchcore-256-v1/sim/corrected/serve-v1
+    cloud_eval_run: 20261110T174805Z_04_evaluate
+    routing: {policy_id: pc-sim-cl-axletree-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Sim/CL/Box:
+    cloud_model: patchcore-256-v1/sim/corrected/serve-v1
+    cloud_eval_run: 20261110T174805Z_04_evaluate
+    routing: {policy_id: pc-sim-cl-box-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Sim/CL/Can:
+    cloud_model: patchcore-256-v1/sim/corrected/serve-v1
+    cloud_eval_run: 20261110T174805Z_04_evaluate
+    routing: {policy_id: pc-sim-cl-can-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Sim/CL/Chain:
+    cloud_model: patchcore-256-v1/sim/corrected/serve-v1
+    cloud_eval_run: 20261110T174805Z_04_evaluate
+    routing: {policy_id: pc-sim-cl-chain-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Sim/CL/Gear:
+    cloud_model: patchcore-256-v1/sim/corrected/serve-v1
+    cloud_eval_run: 20261110T174805Z_04_evaluate
+    routing: {policy_id: pc-sim-cl-gear-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Sim/CL/Keyring:
+    cloud_model: patchcore-256-v1/sim/corrected/serve-v1
+    cloud_eval_run: 20261110T174805Z_04_evaluate
+    routing: {policy_id: pc-sim-cl-keyring-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Sim/CL/Motor:
+    cloud_model: patchcore-256-v1/sim/corrected/serve-v1
+    cloud_eval_run: 20261110T174805Z_04_evaluate
+    routing: {policy_id: pc-sim-cl-motor-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Sim/CL/Picker:
+    cloud_model: patchcore-256-v1/sim/corrected/serve-v1
+    cloud_eval_run: 20261110T174805Z_04_evaluate
+    routing: {policy_id: pc-sim-cl-picker-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Sim/CL/Section:
+    cloud_model: patchcore-256-v1/sim/corrected/serve-v1
+    cloud_eval_run: 20261110T174805Z_04_evaluate
+    routing: {policy_id: pc-sim-cl-section-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Sim/CL/Shaft:
+    cloud_model: patchcore-256-v1/sim/corrected/serve-v1
+    cloud_eval_run: 20261110T174805Z_04_evaluate
+    routing: {policy_id: pc-sim-cl-shaft-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Sim/CL/Spray_can:
+    cloud_model: patchcore-256-v1/sim/corrected/serve-v1
+    cloud_eval_run: 20261110T174805Z_04_evaluate
+    routing: {policy_id: pc-sim-cl-spray-can-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Sim/CL/Spring:
+    cloud_model: patchcore-256-v1/sim/corrected/serve-v1
+    cloud_eval_run: 20261110T174805Z_04_evaluate
+    routing: {policy_id: pc-sim-cl-spring-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Sim/CL/Sprockets:
+    cloud_model: patchcore-256-v1/sim/corrected/serve-v1
+    cloud_eval_run: 20261110T174805Z_04_evaluate
+    routing: {policy_id: pc-sim-cl-sprockets-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Sim/IL/Amphora:
+    cloud_model: patchcore-256-v1/sim/corrected/serve-v1
+    cloud_eval_run: 20261110T174805Z_04_evaluate
+    routing: {policy_id: pc-sim-il-amphora-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
+  Sim/IL/Teapot:
+    cloud_model: patchcore-256-v1/sim/corrected/serve-v1
+    cloud_eval_run: 20261110T174805Z_04_evaluate
+    routing: {policy_id: pc-sim-il-teapot-v1, status: demo, cloud_tau: {cloud_tau: frr_0.05}, on_uncertain_without_cloud: review, on_system_failure: review}
 acquisition:
   # Image sources (Phase 6.3). One active session at a time; every frame goes through the same inspection pipeline.
   inspection_workers: 2        # consumer threads taking frames from the session queue (edge GPU calls are serialised)
@@ -77,11 +195,12 @@ acquisition:
   folder_roots:                # the only folders the application may read (chosen by name in the UI; no paths)
     demo: data/demo            # curated demo folders written by scripts/25_make_demo_folders.py (git-ignored)
     piad: "@dataset"           # the PIAD dataset root (configs/dataset/piad.yaml), opened read-only
+    images: data/images        # WINDOWS CPU DEMO addition 3: the user's own pictures (created on start; git-ignored)
   folder:
     interval_ms: 500           # one image every 500 ms (divided by speed); 0 = as fast as inspection allows
     speed: 1.0
     order: natural             # natural / name / mtime / shuffle (seeded): deterministic
-    recursive: false
+    recursive: true            # WINDOWS CPU DEMO addition 3 (default.yaml: false): PIAD folders keep images in sub-folders
     max_files: 10000
     queue_capacity: 8          # policy block: a full queue pauses reading; no image is dropped
   device_camera:               # camera attached to THIS (backend) machine; none on the GPU workstation
@@ -106,17 +225,7 @@ acquisition:
     idle_timeout_s: 30         # running session without frames for this long (browser closed) -> stopped
     queue_capacity: 4
     queue_policy: drop_oldest
-assistant:                     # Phase 6.6 read-only inspection assistant (docs/ASSISTANT.md)
-  enabled: true                # language-model mode allowed; the offline rules always work
-  provider: anthropic          # anthropic / openai_compatible / none; PIAD_ASSISTANT_PROVIDER (Phase 6.8: the local Qwen3
-                               # server is openai_compatible, started with scripts/demo.sh up --llm)
-  model: null                  # no default model: set PIAD_ASSISTANT_MODEL (e.g. claude-opus-5-5) to enable LLM mode;
-                               # credentials (ANTHROPIC_API_KEY) come from the server environment only
-  base_url: null               # openai_compatible only; PIAD_ASSISTANT_BASE_URL (e.g. http://127.0.0.1:8002/v1)
-  request_timeout_s: 30
-  total_timeout_s: 60          # PIAD_ASSISTANT_TIMEOUT_S
-  max_tool_calls: 8
-  max_tokens: 2000
+assistant:                     # read-only inspection assistant: built-in rules over the stored records (no language model)
   max_question_chars: 1000
   max_conversations: 200
   conversation_ttl_s: 3600

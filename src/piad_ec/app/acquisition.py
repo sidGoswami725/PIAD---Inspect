@@ -6,7 +6,9 @@ device camera and browser camera all use the existing coordinator, routing polic
 """
 from __future__ import annotations
 
+import csv
 import time
+from pathlib import Path, PurePosixPath
 from typing import Literal
 
 import numpy as np
@@ -14,13 +16,15 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from piad_ec.acquisition.browser import BrowserCameraSource
 from piad_ec.acquisition.camera import DeviceCameraSource, device_path, list_devices, parse_device
-from piad_ec.acquisition.folder import FolderError, FolderRoots, FolderSource, list_images
+from piad_ec.acquisition.folder import FolderError, FolderRoots, FolderSource, dataset_category, list_images
 from piad_ec.acquisition.manager import (AcquisitionManager, ManagerSettings, PipelineRejected, SessionError,
                                          SourceSpec)
+from piad_ec import PROJECT_ROOT
 from piad_ec.service.db import json_safe
 
 SOURCE_TYPES = ("folder", "device_camera", "browser_camera")
 API = "/api/v1"
+AUTO_CATEGORY = "auto"        # folder sessions: the category of every image is taken from where it is stored
 
 
 class _Strict(BaseModel):
@@ -79,7 +83,11 @@ class Acquisition:
     def __init__(self, ctx, *, camera_backend_factory=None):
         from piad_ec.app import services as S
         self.ctx, self.cfg, self.S = ctx, ctx.cfg.acquisition, S
-        self.roots = FolderRoots(self.cfg.roots())
+        roots = self.cfg.roots()
+        for p in roots.values():       # an empty drop folder inside the application data (e.g. data/images) is created
+            if not p.exists() and (PROJECT_ROOT / "data") in p.resolve().parents:
+                p.mkdir(parents=True, exist_ok=True)
+        self.roots = FolderRoots(roots)
         self.camera_backend_factory = camera_backend_factory     # tests inject fake capture backends
         self.manager = AcquisitionManager(
             ctx.db, self._pipeline,
@@ -91,24 +99,56 @@ class Acquisition:
     # ------------------------------------------------------------------ pipeline (inspection workers)
     def _pipeline(self, frame, session) -> dict:
         queue_ms = None if frame.enqueued_monotonic is None else (time.monotonic() - frame.enqueued_monotonic) * 1e3
+        category = frame.category_key or session.category_key
         try:
             item_id, created, r = self.S.process_image(
-                self.ctx, frame.data, category_key=session.category_key, filename=frame.name,
+                self.ctx, frame.data, category_key=category, filename=frame.name,
                 item_ref=f"{session.session_id}:{frame.seq}", source_type=session.spec.source_type,
                 capture_utc=frame.capture_utc, session_id=session.session_id, frame_seq=frame.seq,
                 received_monotonic=frame.capture_monotonic, queue_ms=queue_ms)
         except self.S.AppError as e:
             raise PipelineRejected(e.code, e.message) from e
         d = self.ctx.db.decision(item_id) or {}
-        return {"item_id": item_id, "created": created, "outcome": d.get("outcome"),
+        return {"item_id": item_id, "created": created, "outcome": d.get("outcome"), "category_key": category,
                 "route_state": d.get("route_state"), "source": d.get("source"), "edge_score": d.get("edge_score"),
                 "cloud_score": d.get("cloud_score"), "command": getattr(r, "command", None),
                 "latency_ms": d.get("latency_ms"), "queue_ms": queue_ms,
                 "links": {"self": f"{API}/inspections/{item_id}", "image": f"{API}/inspections/{item_id}/image",
                           "thumbnail": f"{API}/inspections/{item_id}/thumbnail"}}
 
-    # ------------------------------------------------------------------ specs
-    def build_spec(self, source_type: str, raw: dict) -> SourceSpec:
+    # ------------------------------------------------------------------ per-image categories ("auto")
+    def category_resolver(self, root: str, folder: Path):
+        """name (path relative to ``folder``) -> configured category or None. Sources, in order:
+        1. a demo-folder manifest ``<folder>.manifest.csv`` next to the folder (column ``category_key``, or the PIAD
+           path in ``source_rel_path``);
+        2. the PIAD layout ``Real|Sim / <type> / <category> / ...`` anywhere in the image's path below the root.
+        Only configured (inspectable) categories are returned; nothing is guessed."""
+        known = set(self.ctx.policies)
+        base = self.roots.roots[root]
+        mapping: dict[str, str] = {}
+        man = folder.parent / f"{folder.name}.manifest.csv"
+        if man.is_file():
+            with open(man, newline="", encoding="utf-8") as fh:
+                for r in csv.DictReader(fh):
+                    c = r.get("category_key") or dataset_category(r.get("source_rel_path") or "")
+                    if r.get("file") and c:
+                        mapping[r["file"]] = c
+        prefix = PurePosixPath(folder.resolve().relative_to(base).as_posix()) if folder.resolve() != base else PurePosixPath("")
+
+        def resolve(name: str) -> str | None:
+            c = mapping.get(name)
+            if c is None:
+                parts = (prefix / name).parts
+                for i in range(len(parts) - 3):
+                    if parts[i] in ("Real", "Sim"):
+                        cand = "/".join(parts[i:i + 3])
+                        if cand in known:
+                            c = cand
+                            break
+            return c if c in known else None
+        return resolve
+
+    def build_spec(self, source_type: str, raw: dict, auto_category: bool = False) -> SourceSpec:
         if source_type not in SOURCE_TYPES:
             raise SessionError(422, "invalid_source_type", f"source_type must be one of {SOURCE_TYPES}")
         maxq = self.cfg.max_queue_capacity
@@ -125,30 +165,58 @@ class Acquisition:
             raise SessionError(422, "invalid_config", str(e)) from e
         if c.queue_capacity is not None and c.queue_capacity > maxq:
             raise SessionError(422, "invalid_config", f"config.queue_capacity must be <= {maxq}")
+        if source_type == "folder":
+            return self._folder_spec(c, auto_category)
+        if auto_category:
+            raise SessionError(422, "invalid_category", "category 'auto' is available for folder sessions only")
         return getattr(self, f"_{source_type}_spec")(c)
 
-    def _folder_spec(self, c: FolderSessionConfig) -> SourceSpec:
+    def _folder_spec(self, c: FolderSessionConfig, auto_category: bool = False) -> SourceSpec:
         d = self.cfg.folder
+        recursive = bool(c.recursive if c.recursive is not None else d.recursive)
         try:
             folder = self.roots.resolve(c.root, c.path)
             order = c.order or d.order
-            listing = list_images(folder, order=order, seed=c.seed, recursive=bool(c.recursive if c.recursive
-                                                                                   is not None else d.recursive),
+            listing = list_images(folder, order=order, seed=c.seed, recursive=recursive,
                                   max_files=d.max_files, root=self.roots.roots[c.root])
         except FolderError as e:
             raise SessionError(404 if e.code in ("not_found", "unknown_root") else 422, e.code, str(e)) from e
         if not listing.files:
-            raise SessionError(422, "empty_folder", "the folder contains no JPG / JPEG / PNG / BMP image",
-                               {"ignored_files": listing.ignored})
+            shown = f"'{c.root}/{c.path.strip('/')}'" if c.path.strip("/") else f"root '{c.root}'"
+            nested = 0
+            if not recursive:
+                try:
+                    nested = len(list_images(folder, recursive=True, max_files=d.max_files,
+                                             root=self.roots.roots[c.root]).files)
+                except FolderError as e:      # more than max_files below: still worth saying
+                    nested = d.max_files if e.code == "too_many_files" else 0
+            if nested:
+                msg = (f"no images directly in {shown}, but its sub-folders contain {nested}"
+                       f"{'+' if nested >= d.max_files else ''}; turn on 'Include sub-folders' or open a sub-folder")
+            else:
+                ign = f" ({listing.ignored} other file(s) ignored)" if listing.ignored else ""
+                msg = (f"{shown} contains no JPG / JPEG / PNG / BMP image{' (sub-folders included)' if recursive else ''}"
+                       f"{ign}")
+            raise SessionError(422, "empty_folder", msg, {"ignored_files": listing.ignored,
+                                                          "images_in_subfolders": nested, "recursive": recursive})
+        category_for = self.category_resolver(c.root, folder) if auto_category else None
+        if category_for is not None:
+            known = sum(1 for n, _ in listing.files[:200] if category_for(n))
+            if known == 0:
+                raise SessionError(422, "no_category", "category 'auto' needs images stored in a product-category "
+                                   "folder of the PIAD dataset (Real|Sim/<type>/<category>) or in a demo folder with a "
+                                   "manifest; choose a category for this folder instead")
         interval = d.interval_ms if c.interval_ms is None else c.interval_ms
         speed = d.speed if c.speed is None else c.speed
         cap = c.queue_capacity or d.queue_capacity
         public = {"root": c.root, "path": c.path.strip("/"), "order": order, "seed": listing.seed,
-                  "recursive": bool(c.recursive if c.recursive is not None else d.recursive), "interval_ms": interval,
+                  "recursive": recursive, "interval_ms": interval,
                   "speed": speed, "effective_interval_ms": interval / speed, "queue_capacity": cap,
-                  "queue_policy": "block", "files": len(listing.files), "listing_sha256": listing.sha256}
+                  "queue_policy": "block", "files": len(listing.files), "listing_sha256": listing.sha256,
+                  "category_mode": "auto" if auto_category else "fixed"}
         return SourceSpec("folder", "pull", public,
-                          lambda: FolderSource(folder, listing, interval_ms=interval, speed=speed),
+                          lambda: FolderSource(folder, listing, interval_ms=interval, speed=speed,
+                                               category_for=category_for),
                           "block", cap, total=len(listing.files), listing=listing.summary())
 
     def _device_camera_spec(self, c: DeviceCameraSessionConfig) -> SourceSpec:
@@ -195,11 +263,12 @@ class Acquisition:
             r = CreateSessionRequest(**req)
         except ValidationError as e:
             raise _problem_from_validation(e, "body") from e
-        if not self.ctx.inspectable(r.category):
+        auto = r.category == AUTO_CATEGORY
+        if not auto and not self.ctx.inspectable(r.category):
             raise SessionError(422, "unknown_category", f"category {r.category!r} is not configured for inspection")
-        spec = self.build_spec(r.source_type, r.config)
-        pol = self.ctx.policies[r.category]
-        v = self.manager.create(spec, category_key=r.category, policy_id=pol.policy_id,
+        spec = self.build_spec(r.source_type, r.config, auto_category=auto)
+        policy_id = None if auto else self.ctx.policies[r.category].policy_id
+        v = self.manager.create(spec, category_key=r.category, policy_id=policy_id,
                                 replace_active=r.replace_active)
         if r.start:
             v = self.manager.start(v["session_id"])
@@ -218,7 +287,7 @@ class Acquisition:
         raw = {k: c[k] for k in ("root", "path", "order", "recursive", "interval_ms", "speed", "queue_capacity")}
         if c.get("order") == "shuffle":
             raw["seed"] = c.get("seed")
-        spec = self.build_spec("folder", raw)
+        spec = self.build_spec("folder", raw, auto_category=row["category_key"] == AUTO_CATEGORY)
         if spec.config["listing_sha256"] != c.get("listing_sha256"):
             spec.config["listing_changed_since_original"] = True
         v = self.manager.create(spec, category_key=row["category_key"], policy_id=row["policy_id"], replay_of=sid)

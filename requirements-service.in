@@ -7,4 +7,3 @@ fastapi==0.162.5
 # ASGI server (approved 2026-11-12, Phase 6.1). Plain install without extras; its dependencies click and h11 are
 # already pinned in requirements-models.lock.txt.
 uvicorn==0.54.0
-# anthropic==2.8.0 approved for Phase 6.6 (optional GenAI assistant); not installed yet.

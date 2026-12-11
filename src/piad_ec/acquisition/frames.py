@@ -60,6 +60,7 @@ class CapturedFrame:
     sha256: str = ""
     client: dict | None = None     # browser camera: client-reported capture time / sequence (not trusted for timing)
     enqueued_monotonic: float | None = None
+    category_key: str | None = None  # per-image category (folder sessions with category "auto"); None: the session's
 
     def __post_init__(self):
         if not self.sha256:

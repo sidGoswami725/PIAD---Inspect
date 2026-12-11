@@ -5,7 +5,9 @@ file URIs and service URLs are never returned: images and heatmaps are addressed
 """
 from __future__ import annotations
 
+import threading
 import time
+from collections import OrderedDict
 
 import numpy as np
 
@@ -84,14 +86,39 @@ def process_image(ctx: AppContext, data: bytes, *, category_key: str, filename: 
     return r.item_id, True, r
 
 
+_PUBLISH_LOCK = threading.Lock()
+
+
 def publish_inspection(ctx: AppContext, item_id: str) -> None:
-    """Live update: the history row of a newly decided inspection (never breaks the pipeline)."""
+    """Live update: the history row of a newly decided inspection (never breaks the pipeline).
+
+    Events go out in decision order. With several inspection workers, two decisions can be committed in one order and
+    reach this function in the other; so each call publishes every decision after the last one published (the
+    database's decision sequence), and a decision already published by another worker's call is skipped. The sequence
+    is SQLite's rowid, which can be reused after the newest decisions were deleted (Data management); a decision whose
+    sequence is not above the last published one is then published on its own and the sequence restarts from it."""
     if ctx.events is None:
         return
     try:
         row = ctx.db.item_row(item_id)
-        if row is not None and row.get("decision_seq") is not None:
-            ctx.events.publish("inspection", summary_row(row), id=row["decision_seq"])
+        if row is None or row.get("decision_seq") is None:
+            return
+        with _PUBLISH_LOCK:
+            st = ctx.__dict__.setdefault("_published", {"seq": None, "recent": OrderedDict()})
+            if item_id in st["recent"]:
+                return                                            # already sent with an earlier worker's batch
+            seq, last = row["decision_seq"], st["seq"]
+            restart = last is None or seq <= last                 # first event, or a reused sequence number
+            rows = [row] if restart else ctx.db.decided_after(last, 1000)
+            if not any(r["item_id"] == item_id for r in rows):
+                rows.append(row)
+            for r in rows:
+                if r["item_id"] not in st["recent"]:
+                    ctx.events.publish("inspection", summary_row(r), id=r["decision_seq"])
+                    st["recent"][r["item_id"]] = True
+            st["seq"] = seq if restart else max([last] + [r["decision_seq"] for r in rows])
+            while len(st["recent"]) > 4096:
+                st["recent"].popitem(last=False)
     except Exception:  # noqa: BLE001
         import logging
         logging.getLogger("piad_ec.app").exception("live-update publish failed")
@@ -135,9 +162,11 @@ def inspection_view(ctx: AppContext, item_id: str) -> dict:
                                  "network_and_http_overhead": t.get("overhead_ms"),
                                  "service_gpu_wait": (t.get("service_timing_ms") or {}).get("gpu_wait")}
         if r["heatmap_ref"] and ctx.store.ref_from_uri(r["heatmap_ref"]):
+            from piad_ec.app.regions import for_prediction
             p["heatmap"] = {"url": f"{API}/inspections/{item_id}/heatmap/{r['request_id']}",
                             "overlay_url": f"{API}/inspections/{item_id}/heatmap/{r['request_id']}?overlay=true",
-                            "shape": (rec.get("heatmap") or {}).get("shape")}
+                            "shape": (rec.get("heatmap") or {}).get("shape"),
+                            "regions": for_prediction(ctx.store, r["heatmap_ref"])}
         preds.append(p)
     d = it["decision"]
     view = {k: it.get(k) for k in ("item_id", "item_ref", "seq", "created_utc", "capture_utc", "submitted_utc",
@@ -326,8 +355,10 @@ def system_status(ctx: AppContext, version: dict) -> dict:
     p = ctx.cloud_probe()
     cs = ctx.cloud_service_status()
     from piad_ec.app.gpu import snapshot as gpu_snapshot
+    from piad_ec.app.machine import host_info
     return json_safe({
         "status": readiness(ctx)[1]["status"], "utc": utc_now(), "started_utc": ctx.started_utc,
+        "host": host_info(),
         "uptime_s": time.monotonic() - ctx.started_monotonic, "version": version,
         "database": {"schema_version": ctx.db.schema_version(), "inspections": s["items"], "undecided": s["undecided"]},
         "pipeline": {"cloud_backlog": ctx.coordinator.cloud_backlog(),

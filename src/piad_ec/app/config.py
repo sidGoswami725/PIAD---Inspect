@@ -9,11 +9,6 @@ Precedence: built-in defaults < YAML file (``--config`` or ``PIAD_APP_CONFIG``) 
   PIAD_CLOUD_TIMEOUT_MS                  cloud wait limit (ms; the remaining deadline still applies)
   PIAD_EDGE_DEVICE                       torch device of the in-process edge model (cuda / cpu)
   PIAD_CAMERA_DEVICE                     default device of the device-camera source (index or /dev/videoN)
-  PIAD_ASSISTANT_PROVIDER                assistant language-model provider: anthropic / openai_compatible / none (offline rules only)
-  PIAD_ASSISTANT_MODEL                   assistant model id (no default: without it the assistant runs offline)
-  PIAD_ASSISTANT_TIMEOUT_S               overall time limit of one assistant answer
-  PIAD_ASSISTANT_BASE_URL                endpoint of the openai_compatible provider (e.g. the local Qwen3 server)
-  (ANTHROPIC_API_KEY is read by the provider SDK from the server environment only; never configured in files.)
   PIAD_LOG_LEVEL                         DEBUG / INFO / WARNING / ERROR
 
 Secrets are never read from or written to configuration files. Service URLs stay on the server side: the API reports
@@ -97,11 +92,15 @@ class CloudConfig:
 @dataclass(frozen=True)
 class CategoryConfig:
     category_key: str
-    edge_model: str            # registry id (role edge-*)
+    edge_model: str | None     # registry id (role edge-*); None: no edge model for this category (PatchCore only)
     cloud_model: str           # registry id (serving entry)
-    edge_eval_run: str         # 04_evaluate run with the edge model's validation-derived thresholds
+    edge_eval_run: str | None  # 04_evaluate run with the edge model's validation-derived thresholds (None with no edge)
     cloud_eval_run: str        # 04_evaluate run with the cloud model's validation-derived thresholds
     routing: dict              # see piad_ec.app.routing.build_policy
+
+    @property
+    def cloud_only(self) -> bool:
+        return self.edge_model is None
 
 
 @dataclass(frozen=True)
@@ -160,23 +159,19 @@ class AcquisitionConfig:
         for name, v in self.folder_roots:
             if v == "@dataset":
                 from piad_ec.config import dataset_root, load_yaml
-                out[name] = dataset_root(load_yaml("configs/dataset/piad.yaml"))
+                try:
+                    out[name] = dataset_root(load_yaml("configs/dataset/piad.yaml"))
+                except FileNotFoundError:       # no dataset on this PC: the root is listed as unavailable
+                    out[name] = PROJECT_ROOT / "data" / "PIAD_dataset"
             else:
-                p = Path(v)
+                p = Path(v).expanduser()
                 out[name] = p if p.is_absolute() else PROJECT_ROOT / p
         return out
 
 
 @dataclass(frozen=True)
 class AssistantConfig:
-    enabled: bool = True                # language-model mode allowed (offline rules are always available)
-    provider: str = "anthropic"         # anthropic / openai_compatible (Phase 6.8: local Qwen3 server) / none
-    model: str | None = None            # no hard-coded model: set PIAD_ASSISTANT_MODEL (or here) to enable LLM mode
-    base_url: str | None = None         # openai_compatible only: e.g. http://127.0.0.1:8002/v1 (PIAD_ASSISTANT_BASE_URL)
-    request_timeout_s: float = 30.0     # one provider request
-    total_timeout_s: float = 60.0       # one whole answer (all requests and query functions)
-    max_tool_calls: int = 8
-    max_tokens: int = 2000
+    """Read-only rule-based inspection assistant (no language model)."""
     max_question_chars: int = 1000
     max_conversations: int = 200
     conversation_ttl_s: float = 3600.0
@@ -228,9 +223,6 @@ def _env_overrides(data: dict, env) -> dict:
             "PIAD_CLOUD_URL": ("cloud", "url", str), "PIAD_EDGE_DEVICE": ("edge", "device", str),
             "PIAD_LOG_LEVEL": ("logging", "level", str),
             "PIAD_CAMERA_DEVICE": ("acquisition", "device_camera.device", str),
-            "PIAD_ASSISTANT_PROVIDER": ("assistant", "provider", str), "PIAD_ASSISTANT_MODEL": ("assistant", "model", str),
-            "PIAD_ASSISTANT_TIMEOUT_S": ("assistant", "total_timeout_s", float),
-            "PIAD_ASSISTANT_BASE_URL": ("assistant", "base_url", str),
             "PIAD_CLOUD_TIMEOUT_MS": ("pipeline", "cloud_timeout_ms", float)}.items():
         if env.get(var):
             try:
@@ -271,11 +263,17 @@ def load_config(path: str | Path | None = None, env=None) -> AppConfig:
     data = _env_overrides(data, env)
     cats = []
     for key, c in (data.get("categories") or {}).items():
-        missing = {"edge_model", "cloud_model", "edge_eval_run", "cloud_eval_run", "routing"} - set(c)
+        missing = {"cloud_model", "cloud_eval_run", "routing"} - set(c)
         if missing:
             raise ConfigError(f"categories.{key}: missing {sorted(missing)}")
-        cats.append(CategoryConfig(category_key=key, **{k: c[k] for k in (
-            "edge_model", "cloud_model", "edge_eval_run", "cloud_eval_run", "routing")}))
+        unknown = set(c) - {"edge_model", "cloud_model", "edge_eval_run", "cloud_eval_run", "routing"}
+        if unknown:
+            raise ConfigError(f"categories.{key}: unknown keys {sorted(unknown)}")
+        if (c.get("edge_model") is None) != (c.get("edge_eval_run") is None):
+            raise ConfigError(f"categories.{key}: edge_model and edge_eval_run are set together (or both omitted for "
+                              "a PatchCore-only category)")
+        cats.append(CategoryConfig(category_key=key, edge_model=c.get("edge_model"), edge_eval_run=c.get("edge_eval_run"),
+                                   **{k: c[k] for k in ("cloud_model", "cloud_eval_run", "routing")}))
     cfg = AppConfig(server=_section(ServerConfig, data.get("server"), "server"),
                     storage=_section(StorageConfig, data.get("storage"), "storage"),
                     logging=_section(LoggingConfig, data.get("logging"), "logging"),
@@ -341,11 +339,7 @@ def validate(cfg: AppConfig) -> None:
     if not a.folder_roots:
         p.append("acquisition.folder_roots must name at least one folder")
     s_ = cfg.assistant
-    if s_.provider not in ("anthropic", "openai_compatible", "none"):
-        p.append("assistant.provider must be anthropic, openai_compatible or none")
-    if s_.base_url and not re.match(r"^https?://[^\s/]+(/[^\s]*)?$", s_.base_url):
-        p.append("assistant.base_url must be an http(s) URL")
-    if min(s_.request_timeout_s, s_.total_timeout_s) <= 0 or s_.max_tool_calls < 1 or s_.max_question_chars < 1:
-        p.append("assistant: timeouts, max_tool_calls and max_question_chars must be positive")
+    if min(s_.max_question_chars, s_.max_conversations, s_.history_turns) < 1 or s_.conversation_ttl_s <= 0:
+        p.append("assistant: max_question_chars, max_conversations, history_turns and conversation_ttl_s must be positive")
     if p:
         raise ConfigError("; ".join(p))

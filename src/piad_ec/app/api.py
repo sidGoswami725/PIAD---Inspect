@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from piad_ec.app import datamgmt as DM
 from piad_ec.app import services as S
 from piad_ec.app.config import AppConfig
 from piad_ec.app.context import AppContext, build_context
@@ -104,6 +105,10 @@ def create_app(ctx: AppContext | None = None, cfg: AppConfig | None = None) -> F
     async def app_error(request: Request, e: S.AppError):
         return _problem(e.status, e.code, e.message)
 
+    @app.exception_handler(DM.DataError)
+    async def data_error(request: Request, e: DM.DataError):
+        return _problem(e.status, e.code, e.message, e.detail)
+
     @app.exception_handler(SessionError)
     async def session_error(request: Request, e: SessionError):
         return _problem(e.status, e.code, e.message, e.detail)
@@ -150,8 +155,10 @@ def create_app(ctx: AppContext | None = None, cfg: AppConfig | None = None) -> F
     @app.get("/api/v1/categories")
     def categories(request: Request):
         ctx = C(request)
-        return {"categories": [{"category_key": ck, "edge_model": ctx.edge_models[ck]["registry_id"],
-                                "edge_status": ctx.edge_models[ck]["status"], "edge_loaded": ctx.edge_models[ck]["loaded"],
+        none = {"registry_id": None, "status": None, "loaded": None}       # PatchCore-only category: no edge model
+        return {"categories": [{"category_key": ck, "edge_model": ctx.edge_models.get(ck, none)["registry_id"],
+                                "edge_status": ctx.edge_models.get(ck, none)["status"],
+                                "edge_loaded": ctx.edge_models.get(ck, none)["loaded"], "cloud_only": p.cloud_only,
                                 "cloud_model": ctx.cloud_models[ck]["registry_id"], "policy_id": p.policy_id,
                                 "policy_status": p.status} for ck, p in ctx.policies.items()]}
 
@@ -198,10 +205,15 @@ def create_app(ctx: AppContext | None = None, cfg: AppConfig | None = None) -> F
         return S.inspection_view(C(request), item_id)
 
     @app.get("/api/v1/inspections/{item_id}/image")
-    def get_image(request: Request, item_id: str):
+    def get_image(request: Request, item_id: str, download: bool = False):
         _check_uuid(item_id)
         p = S.image_file(C(request), item_id, "image")
-        return FileResponse(p, media_type=MEDIA_TYPES.get(p.suffix.lstrip("."), "application/octet-stream"))
+        kw = {}
+        if download:                                  # "save image": original bytes with a readable file name
+            it = C(request).db.item_row(item_id) or {}
+            stem = re.sub(r"[^A-Za-z0-9._-]+", "_", (it.get("filename") or "image").rsplit(".", 1)[0])[:80] or "image"
+            kw["filename"] = f"{stem}_{item_id[:8]}{p.suffix}"
+        return FileResponse(p, media_type=MEDIA_TYPES.get(p.suffix.lstrip("."), "application/octet-stream"), **kw)
 
     @app.get("/api/v1/inspections/{item_id}/thumbnail")
     def get_thumbnail(request: Request, item_id: str):
@@ -311,6 +323,14 @@ def create_app(ctx: AppContext | None = None, cfg: AppConfig | None = None) -> F
         _check_uuid(session_id)
         return S.json_safe(A(request).manager.stop(session_id, mode=mode, reason="user_stop"))
 
+    @app.post("/api/v1/sessions/{session_id}/config")
+    async def reconfigure_session(request: Request, session_id: str):
+        """Live pacing change of a created / running / paused session (folder: interval_ms, speed; cameras:
+        interval_ms). Applied at the next acquisition cycle; returns the session view with the active settings."""
+        _check_uuid(session_id)
+        body = await _json(request)
+        return S.json_safe(await run_in_threadpool(A(request).manager.reconfigure, session_id, body))
+
     @app.post("/api/v1/sessions/{session_id}/replay", status_code=201)
     def replay_session(request: Request, session_id: str, start: bool = True):
         _check_uuid(session_id)
@@ -365,7 +385,12 @@ def create_app(ctx: AppContext | None = None, cfg: AppConfig | None = None) -> F
                         headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
 
     def _stamp(args) -> str:
+        """File-name part saying what an export holds: a session, a selection, or a time range."""
         part = lambda v: (v or "").replace(":", "").replace("+0000", "Z")[:17]  # noqa: E731
+        if args.get("item_ids"):
+            return f"selected_{len(args['item_ids'])}"
+        if args.get("session_id"):
+            return f"session_{str(args['session_id'])[:8]}"
         return f"{part(args.get('since')) or 'all'}_{part(args.get('until')) or 'now'}"
 
     @app.get("/api/v1/exports/analytics.csv")
@@ -376,21 +401,64 @@ def create_app(ctx: AppContext | None = None, cfg: AppConfig | None = None) -> F
         args = _analytics_args(since, until, category, source_type, session_id)
         return _csv(analytics_csv(_analytics(C(request), args, bucket)), f"piad_analytics_{_stamp(args)}.csv")
 
+    def _export_filters(outcome, category, source_type, session_id, escalated, since, until, q, ids):
+        if outcome is not None and outcome not in OUTCOMES:
+            raise S.AppError(422, "invalid_outcome", f"outcome must be one of {OUTCOMES}")
+        f = dict(outcome=outcome, category_key=category, source_type=source_type, session_id=session_id,
+                 escalated=escalated, since=_utc(since, "since"), until=_utc(until, "until"), q=q)
+        if ids:                                        # explicit selection: comma-separated inspection ids
+            sel = [x for x in ids.split(",") if x]
+            for x in sel:
+                _check_uuid(x)
+            f["item_ids"] = sel
+        return f
+
     @app.get("/api/v1/exports/inspections.csv")
     def export_inspections(request: Request, outcome: str | None = None, category: str | None = None,
                            source_type: str | None = None, session_id: str | None = None,
                            escalated: bool | None = None, since: str | None = None, until: str | None = None,
                            q: str | None = Query(None, max_length=100), preamble: bool = True,
-                           limit: int = Query(100000, ge=1, le=100000)):
+                           limit: int = Query(100000, ge=1, le=100000), ids: str | None = Query(None, max_length=200000)):
         from piad_ec.app.analytics import inspections_csv
-        if outcome is not None and outcome not in OUTCOMES:
-            raise S.AppError(422, "invalid_outcome", f"outcome must be one of {OUTCOMES}")
-        f = dict(outcome=outcome, category_key=category, source_type=source_type, session_id=session_id,
-                 escalated=escalated, since=_utc(since, "since"), until=_utc(until, "until"), q=q)
+        f = _export_filters(outcome, category, source_type, session_id, escalated, since, until, q, ids)
         ctx_ = C(request)
         rows = ctx_.db.export_rows(limit=limit, **f)
         return _csv(inspections_csv(rows, filters=f, total=ctx_.db.count_items(**f), preamble=preamble),
                     f"piad_inspections_{_stamp(f)}.csv")
+
+    @app.get("/api/v1/exports/inspections.zip")
+    def export_inspections_zip(request: Request, outcome: str | None = None, category: str | None = None,
+                               source_type: str | None = None, session_id: str | None = None,
+                               escalated: bool | None = None, since: str | None = None, until: str | None = None,
+                               q: str | None = Query(None, max_length=100), heatmaps: bool = False,
+                               ids: str | None = Query(None, max_length=200000)):
+        """ZIP with inspections.csv, the original images and (``heatmaps=true``) the heatmap overlays."""
+        from starlette.background import BackgroundTask
+        f = _export_filters(outcome, category, source_type, session_id, escalated, since, until, q, ids)
+        ctx_ = C(request)
+        DM.cleanup_exports(ctx_)
+        path = DM.export_zip(ctx_, f, heatmaps=heatmaps)
+        return FileResponse(path, media_type="application/zip", filename=f"piad_inspections_{_stamp(f)}.zip",
+                            headers={"Cache-Control": "no-store"},
+                            background=BackgroundTask(lambda: path.unlink(missing_ok=True)))
+
+    # ------------------------------------------------------------------ data management (storage, deletion)
+    @app.get("/api/v1/data/storage")
+    def data_storage(request: Request):
+        return DM.storage_report(C(request))
+
+    @app.post("/api/v1/data/delete")
+    async def data_delete(request: Request):
+        """Delete selected inspections and/or whole sessions with their files. Body: ``{"item_ids": [...],
+        "session_ids": [...], "confirm": "delete"}``. Refused (nothing deleted) for active or in-flight data."""
+        body = await _json(request)
+        return await run_in_threadpool(DM.delete, C(request), body)
+
+    @app.post("/api/v1/data/cleanup")
+    async def data_cleanup(request: Request):
+        """Remove stored files that no inspection refers to (older than 10 minutes). Body: ``{"confirm": "delete"}``."""
+        body = await _json(request)
+        return await run_in_threadpool(DM.cleanup_orphans, C(request), body)
 
     @app.get("/api/v1/sessions/{session_id}/summary")
     def session_summary(request: Request, session_id: str):
@@ -405,7 +473,7 @@ def create_app(ctx: AppContext | None = None, cfg: AppConfig | None = None) -> F
         _check_uuid(session_id)
         return _csv(to_csv(summ(C(request), session_id)), f"piad_session_{session_id[:8]}.csv")
 
-    # ------------------------------------------------------------------ assistant (Phase 6.6, read-only)
+    # ------------------------------------------------------------------ assistant (rule-based, read-only)
     @app.get("/api/v1/assistant/status")
     def assistant_status(request: Request):
         return C(request).assistant.status()
@@ -450,7 +518,8 @@ def create_app(ctx: AppContext | None = None, cfg: AppConfig | None = None) -> F
 
     # ------------------------------------------------------------------ dashboard (static single-page application)
     static_dir = Path(__file__).parent / "static"
-    media = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml"}
+    media = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2",
+             ".png": "image/png", ".ico": "image/x-icon"}
     static_files = {p.relative_to(static_dir).as_posix(): media[p.suffix] for p in static_dir.rglob("*")
                     if p.is_file() and p.suffix in media}
     csp = ("default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; "

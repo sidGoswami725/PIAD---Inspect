@@ -11,9 +11,10 @@ import pytest
 from piad_ec import PROJECT_ROOT
 
 # Release: the guides shipped in docs/ (the development project's research and video documents are not included).
-GUIDES = ["INSTALLATION", "MODEL_SETUP", "RUN_SYSTEM", "END_TO_END_TESTING", "CAMERA_SETUP", "GENAI_GUIDE",
+GUIDES = ["INSTALLATION", "MODEL_SETUP", "RUN_SYSTEM", "END_TO_END_TESTING", "CAMERA_SETUP", "ASSISTANT_GUIDE",
           "TROUBLESHOOTING"]
-LINKED = [PROJECT_ROOT / "README.md", PROJECT_ROOT / "MODEL_ASSETS.md", PROJECT_ROOT / "THIRD_PARTY_NOTICES.md",
+LINKED = [PROJECT_ROOT / "README.md", PROJECT_ROOT / "industrial-models" / "README.md", PROJECT_ROOT / "THIRD_PARTY_NOTICES.md",
+          PROJECT_ROOT / "docs" / "WINDOWS_SETUP.md",
           *[PROJECT_ROOT / "docs" / f"{g}.md" for g in GUIDES]]
 
 
@@ -95,7 +96,7 @@ def test_every_documented_demo_command_is_accepted_by_the_parser(monkeypatch):
 
 
 def test_repository_paths_named_in_the_guides_exist():
-    prefixes = ("configs/", "scripts/", "docs/", "src/piad_ec/", "tests/", "data/demo/", "requirements")
+    prefixes = ("configs/", "scripts/", "docs/", "src/piad_ec/", "tests/", "data/demo/", "requirements", "industrial-models/")
     missing = set()
     for g in GUIDES:
         for p in re.findall(r"`([A-Za-z0-9_./\-]+)`", (PROJECT_ROOT / "docs" / f"{g}.md").read_text()):

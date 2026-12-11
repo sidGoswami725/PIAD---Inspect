@@ -215,6 +215,12 @@ class DuplicateItem(RuntimeError):
         self.item_ref, self.item_id = item_ref, item_id
 
 
+def _chunks(seq, n: int = 400):
+    seq = list(seq)
+    for i in range(0, len(seq), n):
+        yield seq[i:i + n]
+
+
 def json_safe(v):
     """JSON without NaN / Infinity (strict JSON for the API): non-finite floats become strings."""
     if isinstance(v, float) and not math.isfinite(v):
@@ -485,6 +491,12 @@ class InspectionDB:
         with self._lock:
             self._con.execute(f"UPDATE sessions SET {', '.join(sets)} WHERE session_id = ?", (*args, session_id))
 
+    def update_session_config(self, session_id: str, config: dict) -> None:
+        """Replace a session's stored (public) configuration: live pacing changes."""
+        with self._lock:
+            self._con.execute("UPDATE sessions SET config_json = ? WHERE session_id = ?",
+                              (json.dumps(json_safe(config), sort_keys=True), session_id))
+
     def sessions(self, *, limit: int = 20, offset: int = 0, states: tuple[str, ...] | None = None) -> list[dict]:
         sql, args = "SELECT * FROM sessions", []
         if states:
@@ -520,6 +532,67 @@ class InspectionDB:
         return {"items": rows,
                 "late_records": self._rows("SELECT COUNT(*) AS n FROM records r JOIN items i ON i.item_id = r.item_id "
                                            "WHERE i.session_id = ? AND r.late = 1", (session_id,))[0]["n"]}
+
+    # ------------------------------------------------------------------ data management (deletion)
+    def item_files(self, item_ids: list[str]) -> list[dict]:
+        """Stored file references of inspections: image, thumbnail and the heatmap URIs of their predictions."""
+        out = []
+        for chunk in _chunks(item_ids):
+            ph = ", ".join("?" * len(chunk))
+            items = self._rows(f"SELECT item_id, session_id, image_ref, thumb_ref FROM items WHERE item_id IN ({ph})",
+                               tuple(chunk))
+            hm: dict[str, list[str]] = {}
+            for r in self._rows(f"SELECT item_id, heatmap_ref FROM records WHERE item_id IN ({ph}) "
+                                "AND heatmap_ref IS NOT NULL", tuple(chunk)):
+                hm.setdefault(r["item_id"], []).append(r["heatmap_ref"])
+            out += [{**r, "heatmap_refs": hm.get(r["item_id"], [])} for r in items]
+        return out
+
+    def delete_items(self, item_ids: list[str], *, session_ids: list[str] = (), audit: dict) -> dict:
+        """Delete inspections (items with their records, decision, actuator record and per-item events) and the given
+        session rows, in ONE transaction, and write one ``data_deleted`` audit event (kept). Returns row counts."""
+        counts = {t: 0 for t in ("events", "actuations", "decisions", "records", "items", "sessions")}
+        with self._lock:
+            self._con.execute("BEGIN IMMEDIATE")
+            try:
+                for chunk in _chunks(item_ids):
+                    ph = ", ".join("?" * len(chunk))
+                    for t in ("events", "actuations", "decisions", "records", "items"):
+                        counts[t] += self._con.execute(f"DELETE FROM {t} WHERE item_id IN ({ph})", tuple(chunk)).rowcount
+                for chunk in _chunks(list(session_ids)):
+                    ph = ", ".join("?" * len(chunk))
+                    left = self._con.execute(f"SELECT COUNT(*) FROM items WHERE session_id IN ({ph})",
+                                             tuple(chunk)).fetchone()[0]
+                    if left:
+                        raise ValueError(f"{left} inspection(s) of the session(s) were not selected for deletion")
+                    counts["sessions"] += self._con.execute(f"DELETE FROM sessions WHERE session_id IN ({ph})",
+                                                            tuple(chunk)).rowcount
+                self._con.execute("INSERT INTO events (item_id, kind, detail_json, utc) VALUES (NULL, 'data_deleted', ?, ?)",
+                                  (json.dumps(json_safe({**audit, "rows": counts}), sort_keys=True, default=str), utc_now()))
+                self._con.execute("COMMIT")
+            except BaseException:
+                self._con.execute("ROLLBACK")
+                raise
+        return counts
+
+    def referenced_files(self) -> tuple[set[str], set[str]]:
+        """(image and thumbnail refs, heatmap URIs) referenced by the database (orphan check)."""
+        refs = set()
+        for r in self._rows("SELECT image_ref, thumb_ref FROM items"):
+            refs.update(x for x in (r["image_ref"], r["thumb_ref"]) if x)
+        return refs, {r["heatmap_ref"] for r in self._rows("SELECT heatmap_ref FROM records WHERE heatmap_ref IS NOT NULL")}
+
+    def table_counts(self) -> dict:
+        return {t: self._rows(f"SELECT COUNT(*) AS n FROM {t}")[0]["n"]
+                for t in ("items", "decisions", "records", "actuations", "events", "sessions")}
+
+    def checkpoint(self) -> None:
+        """Write the WAL back into the database file (after large deletions; best effort)."""
+        try:
+            with self._lock:
+                self._con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        except sqlite3.Error:
+            pass
 
     # ------------------------------------------------------------------ reads
     def _rows(self, sql: str, args: tuple = ()) -> list[dict]:
@@ -585,8 +658,12 @@ class InspectionDB:
 
     def _filters(self, *, decision=None, source=None, basis=None, category_key=None, outcome=None, session_id=None,
                  source_type=None, since=None, until=None, q=None, min_edge_score=None, max_edge_score=None,
-                 escalated=None):
+                 escalated=None, item_ids=None):
         sql, args = "", []
+        if item_ids is not None:                    # explicit selection (data management: export / delete)
+            ids = list(item_ids)
+            sql += f" AND i.item_id IN ({', '.join('?' * len(ids))})" if ids else " AND 0"
+            args += ids
         for col, v in (("d.decision", decision), ("d.source", source), ("d.basis", basis),
                        ("i.category_key", category_key), ("d.outcome", outcome), ("i.session_id", session_id),
                        ("i.source_type", source_type)):

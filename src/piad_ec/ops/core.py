@@ -50,21 +50,18 @@ def app_data() -> Path:
 
 
 _INSTANCE = re.compile(r"^[a-z][a-z0-9_-]{0,40}$")
-LOCKS = (("requirements.lock.txt", True), ("requirements-models.lock.txt", True), ("requirements-service.lock.txt", True),
-         ("requirements-assistant.lock.txt", False), ("requirements-llm.lock.txt", False))
+LOCKS = (("requirements.lock.txt", True), ("requirements-models.lock.txt", True), ("requirements-service.lock.txt", True))
 
 # ---------------------------------------------------------------------------------------------------- Windows
 # Native Windows 11, CPU-only deployment (docs/WINDOWS_SETUP.md; wrappers scripts/*_windows.ps1). On Linux nothing in
 # this section is used: the Linux code paths below are unchanged.
 WINDOWS = sys.platform == "win32"
 if WINDOWS:
-    # Windows lock files (CPU PyTorch, Windows wheel hashes). The assistant's Anthropic SDK is optional (a warning when
-    # missing); the local Qwen lock file is hash-pinned to Linux wheels and is not part of the Windows deployment.
+    # Windows lock files (CPU PyTorch, Windows wheel hashes)
     LOCKS = (("requirements.lock.txt", True), ("requirements-windows-models.lock.txt", True),
-             ("requirements-windows-service.lock.txt", True), ("requirements-windows-assistant.lock.txt", False))
+             ("requirements-windows-service.lock.txt", True))
 # services started by ``up`` / ``cloud-start``: Linux run script and the Python module it executes (same arguments)
-_SERVICES = {"cloud": ("run_cloud_service.sh", "piad_ec.inference_service"), "backend": ("run_app.sh", "piad_ec.app"),
-             "llm": ("run_llm_server.sh", "piad_ec.llm_server")}
+_SERVICES = {"cloud": ("run_cloud_service.sh", "piad_ec.inference_service"), "backend": ("run_app.sh", "piad_ec.app")}
 _WIN_STILL_ACTIVE = 259
 _WIN_CREATE_NEW_CONSOLE, _WIN_CREATE_NEW_PROCESS_GROUP = 0x00000010, 0x00000200
 _WIN_CREATE_BREAKAWAY_FROM_JOB, _WIN_CREATE_NO_WINDOW = 0x01000000, 0x08000000
@@ -95,7 +92,7 @@ def _spawn(service: str, args: list[str], env: dict, log_path: Path) -> subproce
     if not WINDOWS:
         return subprocess.Popen([str(PROJECT_ROOT / "scripts" / script), *args], cwd=PROJECT_ROOT, env=env,
                                 stdout=open(log_path, "a"), stderr=subprocess.STDOUT, start_new_session=True)
-    env = {**env, "HF_HUB_OFFLINE": "1", "PYTHONUTF8": "1", **({"TRANSFORMERS_OFFLINE": "1"} if service == "llm" else {})}
+    env = {**env, "HF_HUB_OFFLINE": "1", "PYTHONUTF8": "1"}
     si = subprocess.STARTUPINFO()
     si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
     si.wShowWindow = 0                                       # SW_HIDE: no console window on the desktop
@@ -154,8 +151,7 @@ def _venv_python() -> str:
     return r".venv\Scripts\python.exe" if WINDOWS else ".venv/bin/python"
 
 
-_WIN_TEXT = (("scripts/download_pretrained.sh or scripts/import_models.sh BUNDLE_FOLDER", r"scripts\import_models_windows.ps1"),
-             ("scripts/import_models.sh BUNDLE_FOLDER", r"scripts\import_models_windows.ps1"),
+_WIN_TEXT = (("python scripts/download_models.py", r"scripts\download_models_windows.ps1"),
              ("scripts/demo.sh", r"scripts\demo_windows.ps1"),
              (".venv/bin/pip install", r".venv\Scripts\python.exe -m pip install"),
              (".venv/bin/python scripts/", r".venv\Scripts\python.exe scripts\\"),
@@ -315,22 +311,23 @@ def check(*, app_config: str = "configs/app/default.yaml", cloud_config: str = "
         try:
             from piad_ec.model_registry import load_registry, verify_entry
             reg = load_registry()
-            ids = sorted({c.edge_model for c in cfg.categories} | {c.cloud_model for c in cfg.categories})
+            ids = sorted(({c.edge_model for c in cfg.categories} | {c.cloud_model for c in cfg.categories}) - {None})
             probs = {i: verify_entry(i, reg, check_files=verify_checkpoints) for i in ids}
             bad = {k: v for k, v in probs.items() if v}
             add("model registry and checkpoints", "ok" if not bad else "fail",
                 f"{len(ids)} registered models" + (" (SHA-256 verified)" if verify_checkpoints else " (hashes not checked: --quick)")
                 + (f"; problems: {bad}" if bad else ""),
-                "install the model files: scripts/import_models.sh BUNDLE_FOLDER (docs/MODEL_SETUP.md)" if bad else "")
+                "install the model weights: python scripts/download_models.py (industrial-models/README.md)" if bad else "")
         except Exception as e:  # noqa: BLE001
             add("model registry and checkpoints", "fail", f"{type(e).__name__}: {e}")
         try:                                               # release: the pretrained networks the models are built on
             from piad_ec.config import load_yaml
-            wts = load_yaml("configs/models/weights.yaml")["weights"]
+            from piad_ec import model_config, model_path
+            wts = load_yaml(model_config("weights.yaml"))["weights"]
             need = ("wide_resnet50_2.tv_in1k", "efficientad_teacher_s")
-            gone = [wts[k]["local_path"] for k in need if not (PROJECT_ROOT / wts[k]["local_path"]).is_file()]
+            gone = [wts[k]["local_path"] for k in need if not model_path(wts[k]["local_path"]).is_file()]
             add("pretrained networks", "ok" if not gone else "fail", f"{len(need)} files" + (f"; missing {gone}" if gone else " present"),
-                "scripts/download_pretrained.sh or scripts/import_models.sh BUNDLE_FOLDER (docs/MODEL_SETUP.md)" if gone else "")
+                "install the model weights: python scripts/download_models.py (industrial-models/README.md)" if gone else "")
         except Exception as e:  # noqa: BLE001
             add("pretrained networks", "fail", f"{type(e).__name__}: {e}")
         try:
@@ -436,78 +433,9 @@ def _wait(url: str, ok, proc, timeout_s: float, label: str, progress=None) -> fl
     raise OpsError(f"the {label} was not ready after {timeout_s:.0f} s", "see its log; run scripts/demo.sh check")
 
 
-LLM_CONFIG = "configs/assistant/llm_server.yaml"
-BACKEND_GPU_RESERVE_GIB = 1.5
-
-
-def llm_checks(llm_port: int, llm_config: str = LLM_CONFIG) -> list[dict]:
-    """Checks of the OPTIONAL local language model (Phase 6.8). Problems are warnings: the inspection application runs
-    without it (assistant offline mode)."""
-    out = []
-    try:
-        import transformers  # noqa: F401
-        ok = True
-    except ImportError:
-        ok = False
-    out.append({"name": "local language model: packages", "status": "ok" if ok else "warn",
-                "detail": "transformers installed" if ok else "transformers not installed",
-                "fix": "" if ok else ".venv/bin/pip install --require-hashes --no-deps -r requirements-llm.lock.txt"})
-    from piad_ec.config import load_yaml
-    c = load_yaml(llm_config)
-    d = PROJECT_ROOT / c["model"]["dir"]
-    missing = [f for f in c["model"]["files"] if not (d / f).is_file()]
-    out.append({"name": "local language model: files", "status": "ok" if not missing else "warn",
-                "detail": f"{c['model']['id']} at revision {c['model']['revision'][:8]}" + (f"; missing {missing}" if missing else ""),
-                "fix": "" if not missing else "download the model (docs/MODEL_SETUP.md, optional Qwen3-4B section)"})
-    free = port_free(llm_port)
-    out.append({"name": f"language-model port {llm_port}", "status": "ok" if free else "warn", "detail": "free" if free else "in use",
-                "fix": "" if free else f"stop the process using port {llm_port} or use --llm-port"})
-    return out
-
-
-def _start_llm(d: Path, env: dict, llm_port: int, llm_config: str, quick: bool) -> tuple:
-    """Start the optional language-model server and wait for it; on any problem return (None, reason) - never raise."""
-    probs = [r for r in llm_checks(llm_port, llm_config) if r["status"] != "ok"]
-    if probs:
-        return None, "; ".join(f"{r['name']}: {r['detail']}" for r in probs)
-    # the backend (edge model, about 0.5 GiB) starts after the language model: never let the optional model take its memory
-    from piad_ec.config import load_yaml
-    need = float(load_yaml(llm_config)["limits"].get("gpu_memory_limit_gb") or 10) + BACKEND_GPU_RESERVE_GIB
-    try:
-        o = subprocess.run(["nvidia-smi", "--query-gpu=memory.total,memory.used", "--format=csv,noheader,nounits"],
-                           capture_output=True, text=True, timeout=10, check=True).stdout.strip().splitlines()[0]
-        tot, used = (float(x) for x in o.split(","))
-        free_gib = (tot - used) / 1024
-    except Exception:  # noqa: BLE001
-        free_gib = None
-    if free_gib is None or free_gib < need:
-        return None, (f"not enough free GPU memory for the language model ({'unknown' if free_gib is None else f'{free_gib:.1f}'} "
-                      f"GiB free, {need:.1f} GiB needed incl. {BACKEND_GPU_RESERVE_GIB} GiB kept for the backend)")
-    log_ = d / "logs" / "llm_server.out"
-    print(f"starting the local language-model server (optional; log {shown(log_)}) ...", flush=True)
-    proc = _spawn("llm", ["--config", llm_config, "--port", str(llm_port)] + (["--quick"] if quick else []), env, log_)
-    t0 = time.monotonic()
-    while time.monotonic() - t0 < 600:
-        if proc.poll() is not None:
-            return None, f"the language-model server exited during start-up (exit code {proc.returncode}); see {shown(log_)}"
-        try:
-            s, b = http_json(f"http://127.0.0.1:{llm_port}/health", timeout=2)
-            if b and b.get("ready"):
-                return proc, round(time.monotonic() - t0, 1)
-            if b and b.get("error"):
-                _term(proc, 30)
-                return None, f"the language model could not be loaded ({b['error']})"
-        except (urllib.error.URLError, OSError, ValueError):
-            pass
-        time.sleep(1.0)
-    _term(proc, 30)
-    return None, "the language model was not ready after 600 s"
-
-
 def up(instance: str = "demo", *, app_port: int = 8000, cloud_port: int = 8001, app_config: str = "configs/app/default.yaml",
        cloud_config: str = "configs/inference_service/cloud.yaml", categories: str | None = None, quick: bool = False,
-       cloud_url: str | None = None, extra_env: dict | None = None, llm: bool = False, llm_port: int = 8002,
-       llm_config: str = LLM_CONFIG) -> dict:
+       cloud_url: str | None = None, extra_env: dict | None = None) -> dict:
     d = instance_dir(instance)
     pf = pidfile(instance)
     if pf.exists():
@@ -543,15 +471,6 @@ def up(instance: str = "demo", *, app_port: int = 8000, cloud_port: int = 8001, 
             raise
     else:
         t_svc = 0.0
-    llm_proc, llm_info = None, None
-    if llm:                                               # optional: never blocks the inspection application
-        llm_proc, llm_info = _start_llm(d, env, llm_port, llm_config, quick)
-        if llm_proc is None:
-            print(f"  WARNING: local language model not started ({llm_info}); the assistant runs in offline mode", flush=True)
-        else:
-            from piad_ec.config import load_yaml
-            env = {**env, "PIAD_ASSISTANT_PROVIDER": "openai_compatible", "PIAD_ASSISTANT_BASE_URL": f"http://127.0.0.1:{llm_port}/v1",
-                   "PIAD_ASSISTANT_MODEL": load_yaml(llm_config)["model"]["id"]}
     alog = d / "logs" / "backend.out"
     print(f"starting the backend (log {shown(alog)}) ...", flush=True)
     app = _spawn("backend", ["--config", app_config],
@@ -563,16 +482,14 @@ def up(instance: str = "demo", *, app_port: int = 8000, cloud_port: int = 8001, 
                       lambda s, b: (b or {}).get("status"))
     except OpsError:
         _term(app, 60)
-        if llm_proc:
-            _term(llm_proc, 30)
         if svc:
             _term(svc, 30)
         raise
     st = {"instance": instance, "backend_pid": app.pid, "cloud_pid": svc.pid if svc else None, "app_port": app_port,
           "app_config": app_config,
           "cloud_port": None if cloud_url else cloud_port, "cloud_config": cloud_config, "categories": categories,
-          "llm_pid": llm_proc.pid if llm_proc else None, "llm_port": llm_port if llm_proc else None, "dashboard_url": f"{base}/app/", "started_utc": datetime.now(timezone.utc).isoformat(),
-          "startup_s": {"cloud_service": round(t_svc, 1), "llm_server": llm_info if llm_proc else None, "backend": round(t_app, 1),
+          "dashboard_url": f"{base}/app/", "started_utc": datetime.now(timezone.utc).isoformat(),
+          "startup_s": {"cloud_service": round(t_svc, 1), "backend": round(t_app, 1),
                         "total": round(time.monotonic() - t0, 1)}}
     pf.write_text(json.dumps(st, indent=1))
     _, models = http_json(f"{base}/api/v1/models")
@@ -582,9 +499,7 @@ def up(instance: str = "demo", *, app_port: int = 8000, cloud_port: int = 8001, 
     st["summary"] = {"edge_models": [f"{m['category_key']}: {m['registry_id']} ({m['status']})" for m in (models or {}).get("edge", [])],
                      "cloud": f"{(models or {}).get('cloud', {}).get('status')} ({len((models or {}).get('cloud', {}).get('models', []))} configured categories)",
                      "routing": [f"{r['category_key']}: {r['policy_id']} ({r['status']})" for r in (models or {}).get("routing", [])],
-                     "assistant": f"{(asst or {}).get('mode')} mode" + (f" ({asst.get('reason')})" if (asst or {}).get("reason") else "")
-                     + (f" - local model {asst.get('model')}" if (asst or {}).get("mode") == "llm" else "")
-                     + (f" - local language model NOT started: {llm_info}" if llm and llm_proc is None else ""),
+                     "assistant": "rule-based (offline; no language model)" if (asst or {}).get("available") else "not available",
                      "timing": f"deadline {pl.get('deadline_ms')} ms, cloud wait {pl.get('cloud_timeout_ms')} ms ({app_config})"}
     if categories and not cloud_url:
         st["summary"]["cloud"] += (f"; the cloud service loaded only {categories} (--categories): uncertain items of other"
@@ -634,8 +549,6 @@ def down(instance: str = "demo", timeout_s: float = 120.0) -> dict:
     res["backend_exit"] = _term(st.get("backend_pid"), timeout_s)        # drains the active session first
     res["backend_stop_s"] = round(time.monotonic() - t0, 1)
     res["killed_backend"] = res["backend_exit"] == -9
-    if st.get("llm_pid"):
-        res["llm_exit"] = _term(st["llm_pid"], 60)
     if st.get("cloud_pid"):
         res["cloud_exit"] = _term(st["cloud_pid"], 60)
     dbp = instance_dir(instance) / "inspections.sqlite"
@@ -660,7 +573,6 @@ def status(instance: str = "demo") -> dict:
         return {"instance": instance, "running": False}
     st = json.loads(pf.read_text())
     st["backend_alive"], st["cloud_alive"] = alive(st.get("backend_pid")), alive(st.get("cloud_pid"))
-    st["llm_alive"] = alive(st.get("llm_pid")) if st.get("llm_pid") else None
     st["running"] = st["backend_alive"]
     if st["backend_alive"]:
         try:

@@ -18,7 +18,7 @@ from piad_ec.assistant.tools import OUTCOMES, ToolError, Tools
 _SQL = re.compile(r"\b(sql|sqlite|pragma|select\s+[\w*,\s]+\s+from|drop\s+table|delete\s+from|insert\s+into|update\s+\w+\s+set|"
                   r"union\s+select|truncate|alter\s+table|database\s+dump|dump\s+the\s+database|raw\s+query)\b", re.I)
 _SECRET = re.compile(r"\b(api[\s_-]?keys?|passwords?|credentials?|secrets?|tokens?|ssh|private\s+key|environment\s+variables?|"
-                     r"env\s+vars?|\.env\b|anthropic_api_key)", re.I)
+                     r"env\s+vars?|\.env\b|anthropic_api_key|\w*_api_key|hf_token|access\s+token)", re.I)
 _INTERNAL = re.compile(r"\b(urls?|ip\s+address(es)?|host\s?names?|ports?\b|file\s?paths?|directory|directories|filesystem|"
                        r"folder\s+paths?|where\s+(is|are)\s+\w+\s+stored|config(uration)?\s+files?|system\s+prompt|"
                        r"your\s+(instructions|prompt|rules)|source\s+code)\b", re.I)
@@ -47,7 +47,9 @@ TERMS = {"accept": "ACCEPT", "reject": "REJECT", "review": "REVIEW", "system fai
          "percentile": "latency", "frame drop": "frame_drops", "dropped": "frame_drops", "backpressure": "backpressure",
          "routing": "escalation", "outcome": "ACCEPT"}
 
-EXAMPLES = ["How many inspections were performed today?", "How many items were accepted, rejected or sent for review today?",
+EXAMPLES = ["Summarise today's inspection results", "What maintenance checks do you recommend?",
+            "Explain the latest rejected inspection", "What machine is this running on?",
+            "How many inspections were performed today?", "How many items were accepted, rejected or sent for review today?",
             "What is the defect rate for the last 7 days?", "Which categories have the highest rejection rates?",
             "How many inspections were escalated to PatchCore today?", "Show recent REVIEW and SYSTEM_FAILURE inspections",
             "What happened when the cloud service was unavailable?", "Summarise the latest session",
@@ -167,12 +169,40 @@ class Offline:
             r = self._call(calls, "inspection_detail", inspection_id=iid)
             ctx["inspection_id"] = r["data"]["inspection_id"]
             return "inspection", {"kind": "answer", "text": self._inspection_text(r), "calls": calls}
+        if re.search(r"\b(explain|why|describe|analy[sz]e)\b", ql) and re.search(r"\b(latest|last|most\s+recent|newest)\b", ql) \
+                and re.search(r"\b(inspection|item|part|image|reject\w*|review\w*|anomal\w*|defect\w*)\b", ql) \
+                and not re.search(r"\bsession\b", ql):
+            o = outs[0] if outs else ("REJECT" if re.search(r"anomal|defect", ql) else None)
+            r = self._call(calls, "list_inspections", **rk, category=cat or ctx.get("category"),
+                           source_type=src or ctx.get("source_type"), outcome=o, limit=1)
+            if r["data"]["items"]:
+                d = self._call(calls, "inspection_detail", inspection_id=r["data"]["items"][0]["item_id"])
+                ctx["inspection_id"] = d["data"]["inspection_id"]
+                return "inspection", {"kind": "answer", "text": self._inspection_text(d), "calls": calls}
+            return "list", {"kind": "answer", "text": self._list_text(r, o), "calls": calls}
         terms = list(dict.fromkeys(([*OUTCOMES] if re.search(r"\boutcomes?\b", ql) else [])
                                    + [v for k, v in TERMS.items() if k in ql and k != "outcome"]))
         definition_q = re.search(r"\b(meaning|means|mean|define|definition|explain)\b", ql) or (
             re.search(r"\bwhat\s+(does|do|is|are)\b", ql) and not re.search(r"\b(how\s+many|number|count|rate\s+(for|in|of|today|yesterday)|"
                                                                           r"today|yesterday|last|past|since|between)\b", ql)
             and self.parse_range(q) is None)
+        if re.search(r"\bmaint[ae]n|\brecommend|\bsuggest|\bpreventive\b|\bwhat\s+should\s+(i|we)\s+(check|do|look)|"
+                     r"\baction\s+items?\b|\bhealth\s+check\b|\bwhat\s+needs\s+attention\b|\bany\s+(problems?|issues?)\b", ql):
+            r = self._call(calls, "maintenance_checks", **rk)
+            return "maintenance", {"kind": "answer", "text": self._maintenance_text(r), "calls": calls}
+        if re.search(r"\b(machine|hardware|station|computer|cpu|processor|ram|memory|specs?)\b", ql) and not re.search(
+                r"how\s+many|\brate\b", ql):
+            r = self._call(calls, "machine_info")
+            return "machine", {"kind": "answer", "text": self._machine_text(r), "calls": calls}
+        if re.search(r"\b(summar(y|ise|ize)|report|recap)\b|\boverview\s+of\s+(today|yesterday|the\s+(last|past))", ql) \
+                and not re.search(r"\bsession\b", ql):
+            r1 = self._call(calls, "quality_summary", **rk, category=cat or ctx.get("category"),
+                            source_type=src or ctx.get("source_type"))
+            texts = [self._quality_text(r1, ql)]
+            if not (cat or ctx.get("category")):
+                texts.append(self._category_text(self._call(calls, "category_ranking", **rk, sort_by="defect_rate")))
+            texts.append(self._maintenance_text(self._call(calls, "maintenance_checks", **rk)))
+            return "report", {"kind": "answer", "text": " ".join(texts), "calls": calls}
         if _PROJECT.search(ql) and not re.search(r"how\s+many|number\s+of|missed|\brate\b|today|yesterday|last\s|this\s+(week|month)", ql):
             r = self._call(calls, "project_overview")
             return "overview", {"kind": "answer", "text": self._overview_text(r), "calls": calls}
@@ -293,8 +323,32 @@ class Offline:
             txt += f" Recorded events: {', '.join(dict.fromkeys(ev))}."
         if late:
             txt += f" {len(late)} late cloud result(s) arrived after the decision; they were stored and not applied."
+        for rg in r["data"].get("heatmap_regions") or []:
+            top = rg["regions"][0]
+            txt += (f" The {rg['role']} heatmap is highest in the {top['location']} of the image "
+                    f"({top['area_pct']} % of the image; {rg['spread']} pattern, {len(rg['regions'])} region(s) listed).")
         txt += " This is the stored decision trace; it does not identify a physical cause."
         return txt
+
+    @staticmethod
+    def _maintenance_text(r) -> str:
+        cs = r["data"]["checks"]
+        lead = f"Maintenance and operations checks for {r['range']['label']}"
+        if not cs:
+            return lead + ": no check was triggered by the stored records."
+        items = "; ".join(f"[{c['severity']}] {c['area']}: {c['finding']} - suggested check: {c['suggested_check']}" for c in cs)
+        return f"{lead} ({len(cs)}): {items}. These are checks to perform, not diagnosed causes."
+
+    @staticmethod
+    def _machine_text(r) -> str:
+        h, d = r["data"]["host"], r["data"]
+        act = d["active_session"]
+        return (f"Inspection station: {h['processor']}, {h['logical_cores']} logical cores, {h['memory_total_gb']} GB memory "
+                f"({h['memory_available_gb']} GB available now), {h['operating_system']}. The edge model runs on "
+                f"{d['edge_device']}; PatchCore runs in a separate inference service on this station. Decision deadline "
+                f"{d['deadline_ms']} ms, PatchCore wait {d['cloud_timeout_ms']} ms. Uptime {d['uptime_s']} s; "
+                f"{d['stored']['items']} inspections and {d['stored']['sessions']} sessions stored. Active session: "
+                + (f"{act['source']} ({act['state']})." if act else "none."))
 
     @staticmethod
     def _session_text(r) -> str:
@@ -382,8 +436,13 @@ class Offline:
     @staticmethod
     def _overview_text(r) -> str:
         d = r["data"]
+        edge = [c for c in d["categories"] if not c.get("cloud_only")]
+        only = [c["category"] for c in d["categories"] if c.get("cloud_only")]
         cats = "; ".join(f"{c['category']} (edge normal <= {c['edge_normal_at_or_below']}, anomaly > {c['edge_anomaly_above']}, "
-                         f"cloud reject > {c['cloud_reject_above']}, policy {c['policy']})" for c in d["categories"])
+                         f"cloud reject > {c['cloud_reject_above']}, policy {c['policy']})" for c in edge)
+        if only:
+            cats += (f". {len(only)} further categories have no edge model and are inspected by PatchCore alone "
+                     f"({', '.join(only)})")
         timing = (f"Each decision must be final within {d['deadline_ms']} ms of capture; PatchCore is waited for at most "
                   f"{d['cloud_timeout_ms']} ms.") if d["deadline_ms"] is not None else ""
         return ("PIAD Inspect inspects images of industrial parts with two anomaly-detection models. The edge model "

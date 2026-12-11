@@ -6,6 +6,7 @@ elsewhere); no real models are loaded."""
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -24,7 +25,9 @@ from piad_ec.model_registry import load_registry
 
 DEFAULT = PROJECT_ROOT / "configs" / "app" / "default.yaml"
 DEMO = PROJECT_ROOT / "configs" / "app" / "windows_cpu_demo.yaml"
-DEFAULT_SHA256 = "2387319a272be2fe8b2c39c99904438cedbe966bf7633ab992990a3d2a9909cf"   # release file, before the port
+# Everything in default.yaml except the assistant section, exactly as in the release file before the Windows port (the
+# assistant section lost its language-model keys in the final release, 2026-12-11: the assistant is rule-based).
+DEFAULT_WITHOUT_ASSISTANT_SHA256 = "40b2d0e6c7fff67e7d876e6d66df7200b3c010b9eefe7d9ab35636025c1d59e0"
 APPROVED = {("pipeline", "deadline_ms"): (1000, 5000), ("pipeline", "cloud_timeout_ms"): (500, 2500)}
 UNCERTAIN_IMG = grey_png(50)            # mock edge score 50/255 = 0.196: between the Parts thresholds -> escalated
 
@@ -40,16 +43,51 @@ def flatten(d, prefix=()):
 
 
 # ---------------------------------------------------------------------------------------------------- configuration
-def test_original_configuration_is_byte_identical():
-    assert hashlib.sha256(DEFAULT.read_bytes()).hexdigest() == DEFAULT_SHA256
+def test_original_configuration_is_unchanged_except_the_assistant_section():
+    d = yaml.safe_load(DEFAULT.read_text(encoding="utf-8"))
+    assert set(d.pop("assistant")) == {"max_question_chars", "max_conversations", "conversation_ttl_s", "history_turns"}
+    assert hashlib.sha256(json.dumps(d, sort_keys=True, default=str).encode()).hexdigest() == DEFAULT_WITHOUT_ASSISTANT_SHA256
 
 
-def test_windows_demo_configuration_differs_only_in_the_two_approved_timing_keys():
-    a = flatten(yaml.safe_load(DEFAULT.read_text(encoding="utf-8")))
-    b = flatten(yaml.safe_load(DEMO.read_text(encoding="utf-8")))
-    assert set(a) == set(b)
-    diff = {k: (a[k], b[k]) for k in a if a[k] != b[k]}
-    assert diff == APPROVED
+# Documented differences of the Windows demo configuration besides the approved timing (header of the file):
+# sub-folders on by default and a local drop folder for the user's own images.
+EXTRAS = {("acquisition", "folder", "recursive"): (False, True),
+          ("acquisition", "folder_roots", "images"): (None, "data/images")}
+ALL_30 = {f"Real/CL/{c}" for c in ("01Valve", "02Tube", "03Cup", "04USB", "05Joint", "06PaperCup", "07Lighter", "08Cube",
+                                   "09Lamp", "10Bolt")} | {f"Real/IL/{c}" for c in ("11Filter", "12Wand", "13Wheel",
+                                                                                  "14Bearing")}     | {f"Sim/CL/{c}" for c in ("Axletree", "Box", "Can", "Chain", "Gear", "Keyring", "Motor", "Parts", "Picker", "Section",
+                                "Shaft", "Spray_can", "Spring", "Sprockets")} | {"Sim/IL/Amphora", "Sim/IL/Teapot"}
+
+
+def test_windows_demo_configuration_differs_only_in_the_approved_and_documented_keys():
+    a0, b0 = (yaml.safe_load(f.read_text(encoding="utf-8")) for f in (DEFAULT, DEMO))
+    a0.pop("description"), b0.pop("description")
+    ca, cb = a0.pop("categories"), b0.pop("categories")
+    a, b = flatten(a0), flatten(b0)
+    diff = {k: (a.get(k), b.get(k)) for k in set(a) | set(b) if a.get(k) != b.get(k)}
+    assert diff == {**APPROVED, **EXTRAS}
+    assert {k: cb[k] for k in ca} == ca                         # the two original categories: byte-for-byte the same
+
+
+def test_windows_demo_patchcore_only_categories_use_stored_validation_thresholds_only():
+    reg = load_registry()
+    c1 = load_config(str(DEMO), env={})
+    assert {c.category_key for c in c1.categories} == ALL_30
+    original = {"Sim/CL/Parts", "Real/IL/11Filter"}
+    for c in c1.categories:
+        if c.category_key in original:
+            assert not c.cloud_only
+            continue
+        assert c.cloud_only and c.edge_model is None and c.edge_eval_run is None
+        assert c.routing["cloud_tau"] == {"cloud_tau": "frr_0.05"} and c.routing["status"] == "demo"
+        assert c.routing["on_system_failure"] == "review" and c.routing["on_uncertain_without_cloud"] == "review"
+        assert set(c.routing) == {"policy_id", "status", "cloud_tau", "on_uncertain_without_cloud", "on_system_failure"}
+        dom = c.category_key.split("/")[0].lower()
+        assert c.cloud_model == f"patchcore-256-v1/{dom}/corrected/serve-v1"
+        pol, prov = build_policy(c, reg)
+        assert pol.cloud_only and pol.normal_at_or_below is None and pol.anomaly_above is None
+        assert prov == {"cloud_tau": f"cloud frr_0.05 tau ({c.cloud_eval_run})"}
+        assert pol.route(None).value == "no_edge_score"
 
 
 def test_windows_demo_configuration_keeps_thresholds_routing_and_the_rest_of_the_pipeline():
@@ -60,8 +98,9 @@ def test_windows_demo_configuration_keeps_thresholds_routing_and_the_rest_of_the
     for k in ("actuation_margin_ms", "cloud_workers", "max_cloud_backlog"):
         assert getattr(c0.pipeline, k) == getattr(c1.pipeline, k)
     assert (c1.pipeline.actuation_margin_ms, c1.pipeline.cloud_workers, c1.pipeline.max_cloud_backlog) == (20, 2, 2)
-    assert [c.category_key for c in c0.categories] == [c.category_key for c in c1.categories]
-    for x, y in zip(c0.categories, c1.categories):
+    by_key = {c.category_key: c for c in c1.categories}
+    for x in c0.categories:
+        y = by_key[x.category_key]
         p0, v0 = build_policy(x, reg)
         p1, v1 = build_policy(y, reg)
         assert p0.thresholds() == p1.thresholds() and p0.policy_id == p1.policy_id and v0 == v1

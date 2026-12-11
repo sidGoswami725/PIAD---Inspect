@@ -203,7 +203,7 @@ def js_errors(c):
 
 def open_page(c, url, route):
     c.open(f"{url}/app/#/{route}")
-    c.wait_for("document.getElementById('chip-live').textContent === 'live: connected'", timeout=20)
+    c.wait_for("document.getElementById('chip-live').dataset.state === 'live'", timeout=20)
 
 
 @chrome_only
@@ -220,7 +220,7 @@ def test_every_page_renders_without_script_errors(made):
         # Phase 6.6: a real assistant; nothing is pre-filled or fabricated (empty thread until a question is asked)
         c.wait_for("document.getElementById('assistant-empty') !== null")
         assert c.eval("document.querySelectorAll('#assistant-thread .a-card').length") == 0
-        assert c.text("assistant-state") in ("offline mode", "language model")
+        assert c.text("assistant-state") == "rule-based · offline"
         assert not js_errors(c)
 
 
@@ -270,7 +270,8 @@ def test_history_filters_search_and_detail_navigation(made):
                    f"document.querySelector('#hist-body tr.link').dataset.item === {json.dumps(ids['a.png'])}")
         c.eval("document.querySelector('#hist-body tr.link').click()")
         c.wait_for(f"document.getElementById('det-id') && document.getElementById('det-id').textContent === {json.dumps(ids['a.png'])}")
-        assert "ACCEPT" in c.text("det-outcome") and c.eval("document.getElementById('det-image').naturalWidth") > 0
+        assert "ACCEPT" in c.text("det-outcome")
+        c.wait_for("document.getElementById('det-image').naturalWidth > 0", timeout=10)
         assert "confident-normal" in c.text("det-reason") and c.eval("!!document.getElementById('det-actuation')")
         c.eval("history.back()")
         c.wait_for("!!document.getElementById('f-reset') && document.querySelectorAll('#hist-body tr.link').length >= 1")
@@ -295,21 +296,21 @@ def test_live_page_follows_new_inspections_and_recovers_after_a_backend_outage(m
         with HeadlessChrome() as c:
             open_page(c, srv.url, "live")
             c.wait_for("document.getElementById('s-state').textContent === 'no session'")
-            assert "No inspections yet" in c.text("cur-body")
+            c.wait_for("document.getElementById('cur-body').textContent.includes('No inspections yet')")
             first = upload(ctx, REJECT_IMG, "r.png")
             c.wait_for(f"document.getElementById('cur-id') && document.getElementById('cur-id').textContent === {json.dumps(first)}")
             assert "REJECT" in c.text("cur-outcome") and c.eval("!!document.getElementById('cur-edge-hm')")
             srv.stop()                                                        # backend outage
-            c.wait_for("document.getElementById('chip-live').textContent !== 'live: connected'", timeout=10)
-            c.wait_for("document.getElementById('chip-backend').textContent === 'backend: unreachable'", timeout=15)
+            c.wait_for("document.getElementById('chip-live').dataset.state !== 'live'", timeout=10)
+            c.wait_for("document.getElementById('chip-backend').dataset.state === 'unreachable'", timeout=15)
             assert not c.eval("document.getElementById('conn-banner').classList.contains('hidden')")
             missed = [upload(ctx, img, f"m{i}.png") for i, img in enumerate((ACCEPT_IMG, UNCERTAIN_IMG))]   # during outage
             srv = Served(app, port=port).__enter__()                          # backend back on the same address
-            c.wait_for("document.getElementById('chip-live').textContent === 'live: connected'", timeout=20)
+            c.wait_for("document.getElementById('chip-live').dataset.state === 'live'", timeout=20)
             c.wait_for(f"document.getElementById('cur-id') && document.getElementById('cur-id').textContent === {json.dumps(missed[-1])}", timeout=15)
             cards = c.eval("[...document.querySelectorAll('#strip .thumb')].map(a => a.dataset.item)")
             assert set(missed + [first]) <= set(cards) and len(cards) == len(set(cards))
-            c.wait_for("document.getElementById('chip-backend').textContent === 'backend: ready'", timeout=15)
+            c.wait_for("document.getElementById('chip-backend').dataset.state === 'ready'", timeout=15)
             assert not js_errors(c)
     finally:
         srv.stop()
@@ -322,8 +323,8 @@ def test_system_page_shows_live_acquisition_status_from_the_backend(made):
         open_page(c, srv.url, "system")
         c.wait_for("document.getElementById('sys-acq') && document.getElementById('sys-acq').textContent.includes('No active source')")
         s, v = jcall(app, "POST", "/api/v1/sessions", body=json.dumps({"source_type": "browser_camera", "category": PARTS, "start": True}).encode())
-        c.wait_for("document.getElementById('sys-acq').textContent.includes('browser_camera')", timeout=15)
-        assert "0 / 4 (drop_oldest)" in c.text("sys-acq")
+        c.wait_for("document.getElementById('sys-acq').textContent.includes('browser camera')", timeout=15)
+        assert "0 / 4 (drop oldest)" in c.text("sys-acq")
         assert "loaded" in c.text("sys-edge") and "EXPERIMENTAL" in c.text("sys-edge")
         assert "ready" in c.text("sys-backend") and "schema v5" in c.text("sys-backend")
         gpu = c.text("sys-gpu")

@@ -1,6 +1,6 @@
-# External (non-Hugging-Face) assets. Verified 2026-11-10 before any download (D55). An asset is downloaded only
-# by scripts/15_fetch_external.py, only if `approved: true`, and only if size and SHA-256 match; nothing is
-# downloaded implicitly (anomalib's own auto-download paths are never used).
+# External (non-Hugging-Face) assets: provenance record. Verified 2026-11-10 before the development download (D55);
+# nothing is downloaded implicitly (anomalib's own auto-download paths are never used). The released application
+# gets the teacher file from the project's model archives (industrial-models/README.md).
 assets:
   efficientad_teacher_weights:
     kind: archive

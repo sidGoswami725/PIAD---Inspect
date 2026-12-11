@@ -2,10 +2,9 @@
 
   check                                   environment, configuration, models, demo data, GPU, ports, disk
   reset INSTANCE --confirm INSTANCE       archive data/app/INSTANCE (fresh database next start; nothing deleted)
-  up [INSTANCE] [--port P --cloud-port Q --quick --foreground --llm --llm-port R]
-                                          start cloud service, (optional) local language model, then backend;
-                                          wait for readiness; print summary
-  down [INSTANCE]                         stop backend (drains active work), language model, then cloud service
+  up [INSTANCE] [--port P --cloud-port Q --quick --foreground]
+                                          start cloud service, then backend; wait for readiness; print summary
+  down [INSTANCE]                         stop backend (drains active work), then cloud service
   cloud-stop [INSTANCE] / cloud-start [INSTANCE]
                                           stop / restart only the cloud service (genuine outage for the demonstration)
   present [INSTANCE] [--filter --interval-ms N]
@@ -22,8 +21,8 @@ import signal
 import sys
 import time
 
-from piad_ec.ops.core import (OpsError, check, cloud_start, cloud_stop, down, for_platform, llm_checks, reset, status,
-                              up, validate_session)
+from piad_ec.ops.core import (OpsError, check, cloud_start, cloud_stop, down, for_platform, reset, status, up,
+                              validate_session)
 
 SYM = {"ok": "OK  ", "warn": "WARN", "fail": "FAIL"}
 
@@ -62,8 +61,6 @@ def main(argv=None) -> int:
     c.add_argument("--quick", action="store_true", help="do not re-hash the checkpoints")
     c.add_argument("--port", type=int, default=8000)
     c.add_argument("--cloud-port", type=int, default=8001)
-    c.add_argument("--llm", action="store_true", help="also check the optional local language model")
-    c.add_argument("--llm-port", type=int, default=8002)
     c.add_argument("--app-config", default="configs/app/default.yaml", help="backend configuration to check")
     r = sub.add_parser("reset")
     r.add_argument("instance")
@@ -75,8 +72,6 @@ def main(argv=None) -> int:
     u.add_argument("--categories", default=None, help="cloud categories to load (default: all configured)")
     u.add_argument("--quick", action="store_true", help="skip checkpoint re-hashing in the pre-start checks")
     u.add_argument("--foreground", action="store_true", help="stay attached; Ctrl-C stops the stack gracefully")
-    u.add_argument("--llm", action="store_true", help="also start the optional local language model for the assistant")
-    u.add_argument("--llm-port", type=int, default=8002)
     u.add_argument("--app-config", default="configs/app/default.yaml",
                    help="backend configuration (default configs/app/default.yaml; Windows CPU demo: "
                         "configs/app/windows_cpu_demo.yaml)")
@@ -100,7 +95,7 @@ def main(argv=None) -> int:
     try:
         if a.cmd == "check":
             res = check(app_config=a.app_config, app_port=a.port, cloud_port=a.cloud_port, verify_checkpoints=not a.quick)
-            return 0 if _print_check(res + (llm_checks(a.llm_port) if a.llm else [])) else 1
+            return 0 if _print_check(res) else 1
         if a.cmd == "reset":
             if a.confirm is None and sys.stdin.isatty():
                 try:
@@ -112,7 +107,7 @@ def main(argv=None) -> int:
             return 0
         if a.cmd == "up":
             st = up(a.instance, app_port=a.port, cloud_port=a.cloud_port, categories=a.categories, quick=a.quick,
-                    llm=a.llm, llm_port=a.llm_port, app_config=a.app_config)
+                    app_config=a.app_config)
             _summary(st)
             if a.foreground:
                 stop = {"flag": False}

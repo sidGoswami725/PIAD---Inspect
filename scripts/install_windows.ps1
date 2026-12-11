@@ -1,19 +1,18 @@
 # One-time installation on Windows 11 (CPU only): Python environment, model files, demo images, checks.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\install_windows.ps1 [-Python <path to python.exe 3.10>]
-#                                                                         [-Bundle <model bundle folder>] [-SkipModels]
+#                                                                         [-ModelsFromDir <folder with the model archives>] [-SkipModels]
 #
 # Steps (each can be repeated safely):
 #   1. .venv with Python 3.10.11 (found with the py launcher, "py -3.10", unless -Python is given)
 #   2. packages from the Windows lock files: requirements.lock.txt, requirements-windows-models.lock.txt (CPU-only
 #      PyTorch 2.14.0+cpu; no CUDA packages), requirements-windows-service.lock.txt (hash-checked), then the
 #      application itself (pip install -e . --no-deps)
-#   3. model files copied from the model bundle and verified (scripts\import_models_windows.ps1)
-#   4. demo folders rebuilt from the PIAD dataset (scripts\restore_demo_folders.py; the dataset is only read)
+#   3. model weights downloaded from the GitHub Release (about 3.1 GB) and verified (scripts\download_models_windows.ps1)
+#   4. demo folders rebuilt from the PIAD dataset if it is available (scripts\restore_demo_folders.py; only read)
 #   5. pre-start checks (scripts\check_windows.ps1 --quick)
-# The assistant's Anthropic SDK is installed (hosted language model, used when ANTHROPIC_API_KEY is set in .env);
-# the optional local Qwen language model and its packages are NOT installed.
-param([string]$Python = "", [string]$Bundle = "", [switch]$SkipModels)
+# The assistant is rule-based: no language model, API key or extra package is needed.
+param([string]$Python = "", [string]$ModelsFromDir = "", [switch]$SkipModels)
 . "$PSScriptRoot\windows_env.ps1"
 Set-Location -LiteralPath $ProjectRoot
 
@@ -46,8 +45,6 @@ Invoke-Step "model packages, CPU-only PyTorch (requirements-windows-models.lock.
     & $VenvPython -m pip install --disable-pip-version-check -c requirements.lock.txt -r requirements-windows-models.lock.txt }
 Invoke-Step "service packages (requirements-windows-service.lock.txt, hash-checked)" {
     & $VenvPython -m pip install --disable-pip-version-check --require-hashes --no-deps -r requirements-windows-service.lock.txt }
-Invoke-Step "assistant language-model client, Anthropic SDK (requirements-windows-assistant.lock.txt, hash-checked)" {
-    & $VenvPython -m pip install --disable-pip-version-check --require-hashes --no-deps -r requirements-windows-assistant.lock.txt }
 Invoke-Step "the application (pip install -e . --no-deps)" {
     & $VenvPython -m pip install --disable-pip-version-check -q -e . --no-deps }
 Invoke-Step "pip check" { & $VenvPython -m pip check }
@@ -55,13 +52,13 @@ Invoke-Step "PyTorch" { & $VenvPython -c "import torch; print('torch', torch.__v
 
 # 3. models
 if (-not $SkipModels) {
-    Invoke-Step "model files" {
-        if ($Bundle) { & "$PSScriptRoot\import_models_windows.ps1" -Bundle $Bundle } else { & "$PSScriptRoot\import_models_windows.ps1" } }
+    Invoke-Step "model weights (industrial-models)" {
+        if ($ModelsFromDir) { & "$PSScriptRoot\download_models_windows.ps1" -FromDir $ModelsFromDir } else { & "$PSScriptRoot\download_models_windows.ps1" } }
 }
 
 # 4. demo folders
 if (-not $env:PIAD_DATASET_ROOT) {
-    Write-Warning "PIAD dataset not found. Set it, for example: `$env:PIAD_DATASET_ROOT = 'D:\data\PIAD_dataset'  (the folder that contains Real and Sim), then run this script again."
+    Write-Warning "PIAD dataset not found: Demo Mode and the 'piad' image folder need it (it is not part of this repository). Put it at data\PIAD_dataset or set `$env:PIAD_DATASET_ROOT to the folder that contains Real and Sim, then run this script again."
 } else {
     Invoke-Step "demo folders from the PIAD dataset ($env:PIAD_DATASET_ROOT)" { & $VenvPython scripts\restore_demo_folders.py }
 }

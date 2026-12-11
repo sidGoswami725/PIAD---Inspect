@@ -3,11 +3,12 @@
 PIAD Inspect checks images of industrial parts for defects. A fast **edge** model (EfficientAD-S) scores every image;
 a stronger **cloud** model (PatchCore) is consulted only when the edge model is unsure. Every image gets exactly one
 final decision (ACCEPT, REJECT, REVIEW or SYSTEM FAILURE), a command for a simulated reject gate, a stored record and
-anomaly heatmaps. A web dashboard shows everything live, and an AI assistant answers questions about the recorded
-inspections and the system itself.
+anomaly heatmaps. A web dashboard shows everything live, and a rule-based assistant answers questions about the
+recorded inspections.
 
 It is a research prototype from a student project, built on the PIAD dataset (Pose and Illumination agnostic Anomaly
-Detection, CVPR 2025). It runs on **Windows 11 with the CPU only** and on **Linux with an NVIDIA GPU**.
+Detection, CVPR 2025). It runs on **Windows 11 with the CPU only** and on **Linux with an NVIDIA GPU**. It needs no
+API key, account or cloud service: everything runs on the local computer.
 
 ## Contents
 
@@ -16,9 +17,9 @@ Detection, CVPR 2025). It runs on **Windows 11 with the CPU only** and on **Linu
 3. [Prerequisites](#prerequisites)
 4. [Quick start on Windows](#quick-start-on-windows)
 5. [Configuration and environment variables](#configuration-and-environment-variables)
-6. [AI assistant (language model)](#ai-assistant-language-model)
+6. [Inspection assistant](#inspection-assistant)
 7. [Running the application](#running-the-application)
-8. [Model files and data](#model-files-and-data)
+8. [Models and data](#models-and-data)
 9. [Linux with an NVIDIA GPU](#linux-with-an-nvidia-gpu)
 10. [Tests](#tests)
 11. [Troubleshooting](#troubleshooting)
@@ -33,15 +34,24 @@ Detection, CVPR 2025). It runs on **Windows 11 with the CPU only** and on **Linu
 - **Safe decisions**: if PatchCore gives no valid answer in time the image is held for **REVIEW**, never guessed;
   with no valid model score at all the result is **SYSTEM FAILURE** (actuator SAFE_HOLD). One decision and one actuator
   command per inspection; a late cloud result is stored but never changes a decision; a crash is recovered at restart.
-- **Image sources**: folder replay of recorded images, single-image upload (for example a phone photo), the browser
-  webcam, and a camera attached to the PC.
-- **Dashboard** (`http://127.0.0.1:8000/app/`): Live inspection with both heatmaps and a processing timeline,
-  Production overview with analytics and CSV export, Inspection history with filters, Inspection detail, System health,
-  AI assistant. Live updates, light and dark themes, works on narrow screens.
-- **AI assistant**: answers from the stored records and the active configuration through read-only query functions;
-  with an API key it uses a language model (Anthropic Claude, or any OpenAI-compatible endpoint), every number in the
-  model's answer is checked against the retrieved data, and it falls back to built-in rules when no model is available.
-- **One-command start and stop** with readiness checks (`scripts\start_windows.ps1` / `scripts\stop_windows.ps1`).
+- **Image sources**: folder replay of recorded images (any folder, including the PIAD layout with sub-folders and
+  paths with spaces), single-image upload (for example a phone photo), the browser webcam, and a camera attached to the
+  PC. **Automatic category**: in folder sessions every image's product category is taken from where it is stored.
+- **Live pacing**: interval and speed of a running session can be changed at any time, without a restart; the active
+  setting is shown and limits are enforced by the backend.
+- **Demo Mode (Mixed demo line)**: 86 images covering all 30 product categories, good and defective, in one stream.
+- **Dashboard** (`http://127.0.0.1:8000/app/`): Live inspection (image, both heatmaps, scores against thresholds,
+  strongest-response region, conveyor of recent parts), Production overview, Inspection history, Inspection detail,
+  Assistant, System health, Data management. Live updates, light and dark themes, works on phones.
+- **Rule-based inspection assistant**: answers questions about results, defect rates, escalations, outages, sessions,
+  latency, single inspections and maintenance checks with fixed rules over the stored records. Every number comes from
+  the database and the facts used are shown under the answer. It is **not** a language model: no API key, no
+  internet, nothing leaves the computer.
+- **Data management**: storage use and record counts; CSV and ZIP export (records, images, heatmaps) of a session, a
+  selection or a filter; image download; deletion of selected inspections or whole sessions with their files, behind a
+  typed confirmation, with an audit record kept. Model weights, the dataset and demo folders are never touched.
+- **One-command install, start and stop** with readiness checks (`scripts\install_windows.ps1`,
+  `scripts\start_windows.ps1`, `scripts\stop_windows.ps1`).
 
 ## Architecture
 
@@ -62,9 +72,10 @@ image ──► EDGE: EfficientAD-S in the backend (score + heatmap)
 | Backend and dashboard | Python 3.10, FastAPI + Uvicorn on `127.0.0.1:8000`; dashboard in plain JavaScript modules (no build step), served by the backend; live updates by Server-Sent Events |
 | Edge model | EfficientAD-S (anomalib 2.7), inside the backend; pilot model for Sim/CL/Parts and Real/IL/11Filter |
 | Cloud model | PatchCore (anomalib 2.7, Wide-ResNet-50-2), separate FastAPI service on `127.0.0.1:8001`, 30 PIAD categories |
-| Decisions | Routing thresholds computed at start-up from stored validation results (`runs/04_evaluate/`, `predictions/`); a decision deadline and a maximum PatchCore wait |
+| Model assets | [`industrial-models/`](industrial-models/README.md): checkpoints, pretrained networks, model configurations, immutable registry, thresholds, checksums |
+| Decisions | Routing thresholds computed at start-up from the stored validation results in `industrial-models/evaluation/` and `industrial-models/predictions/`; a decision deadline and a maximum PatchCore wait |
 | Storage | SQLite (WAL) + image and heatmap files in `data/app/<instance>/` |
-| Assistant | Read-only query functions over the records; optional language model (Anthropic Claude or OpenAI-compatible API) |
+| Assistant | Fixed rules map a question to read-only query functions over the stored records; template answers with the facts shown; no language model |
 | Operator tool | `python -m piad_ec.ops` (check, up, down, status, present, cloud-stop / cloud-start), wrapped by `scripts\*_windows.ps1` and `scripts/demo.sh` |
 
 There is no separate frontend server: the backend serves the dashboard. Everything listens on `127.0.0.1` only.
@@ -75,11 +86,10 @@ There is no separate frontend server: the backend serves the dashboard. Everythi
 |---|---|---|
 | Python | 3.10.11 (`winget install --id Python.Python.3.10 --version 3.10.11 --scope user`) | 3.10 |
 | Hardware | any x86-64 CPU, 16 GB RAM (the system uses about 4.4 GB) | NVIDIA GPU with CUDA 13 driver, 16 GB RAM |
-| Disk | about 2 GB (Python packages) + 3.0 GB (models) + 1.4 GB (dataset) | about 7 GB + 3.0 GB + 1.4 GB |
-| Model files | the 34 trained checkpoints and pretrained networks in `models/` ([Model files and data](#model-files-and-data)) | same |
-| Dataset | the PIAD dataset (supplied separately) | same |
+| Disk | about 2 GB (Python packages) + 3.1 GB (model weights; 1.6 GB more while an archive is unpacked) | about 7 GB + 3.1 GB |
+| Internet | for the installation only (Python packages, model weights) | same |
+| Dataset | optional: the PIAD dataset for Demo Mode and the demo folders (supplied separately, [docs/MODEL_SETUP.md](docs/MODEL_SETUP.md#2-the-piad-dataset)) | same |
 | Browser | Chrome or Edge | Chrome or Firefox |
-| AI assistant (optional) | internet access and an API key | same |
 
 ## Quick start on Windows
 
@@ -87,17 +97,14 @@ All commands are PowerShell, run **inside this folder** (the one that contains `
 detail and the measured CPU performance: [docs/WINDOWS_SETUP.md](docs/WINDOWS_SETUP.md).
 
 ```powershell
-# 1. one-time installation: Python environment, packages (CPU-only PyTorch), model check, demo images, checks
+# 1. one-time installation: Python environment, packages (CPU-only PyTorch), model weights (download + SHA-256
+#    check, about 3.1 GB), demo images if the PIAD dataset is available, checks
 powershell -ExecutionPolicy Bypass -File scripts\install_windows.ps1
 
-# 2. optional: enable the AI assistant's language model
-Copy-Item .env.example .env
-notepad .env                      # set ANTHROPIC_API_KEY=... (see "AI assistant" below)
-
-# 3. start (or double-click scripts\start_windows.cmd); opens http://127.0.0.1:8000/app/
+# 2. start (or double-click scripts\start_windows.cmd); opens http://127.0.0.1:8000/app/
 powershell -ExecutionPolicy Bypass -File scripts\start_windows.ps1
 
-# 4. stop (or double-click scripts\stop_windows.cmd)
+# 3. stop (or double-click scripts\stop_windows.cmd)
 powershell -ExecutionPolicy Bypass -File scripts\stop_windows.ps1
 ```
 
@@ -107,17 +114,14 @@ hand: `.\.venv\Scripts\Activate.ps1`.
 ## Configuration and environment variables
 
 Settings live in YAML files under `configs/`; environment variables override some of them. On Windows the scripts read
-a **`.env` file** in this folder (copy [.env.example](.env.example)); values are never printed and `.env` is
-git-ignored. On Linux export the variables in the shell.
+an optional **`.env` file** in this folder (copy [.env.example](.env.example)); `.env` is git-ignored. On Linux export
+the variables in the shell. No variable is required.
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | API key for the assistant's Claude language model | not set (offline assistant) |
-| `PIAD_ASSISTANT_PROVIDER` | `anthropic`, `openai_compatible` or `none` | `anthropic` |
-| `PIAD_ASSISTANT_MODEL` | language-model id, e.g. `claude-opus-5-5` | Windows: `claude-opus-5-5` when a key is set |
-| `PIAD_ASSISTANT_BASE_URL`, `PIAD_ASSISTANT_API_KEY` | endpoint and key of an OpenAI-compatible provider | not set |
-| `PIAD_ASSISTANT_TIMEOUT_S` | time limit of one assistant answer | 60 |
-| `PIAD_DATASET_ROOT` | the PIAD dataset folder (contains `Real` and `Sim`) | `data/PIAD_dataset`; the Windows scripts also find `..\PIAD_dataset\PIAD_dataset` |
+| `PIAD_DATASET_ROOT` | the PIAD dataset folder (contains `Real` and `Sim`) | `data/PIAD_dataset`; the Windows scripts also look for `..\PIAD_dataset` |
+| `PIAD_MODELS_DIR` | the model folder | `industrial-models` |
+| `PIAD_MODELS_BASE_URL` | download the model archives from a mirror instead of the GitHub Release | not set |
 | `PIAD_APP_DATA_DIR` | where databases, images, heatmaps and logs are stored | `data/app` |
 | `PIAD_EDGE_DEVICE`, `PIAD_INFER_DEVICE` | torch device of the edge model / cloud service | `cuda`; the Windows scripts set `cpu` |
 | `PIAD_LOG_LEVEL` | log level | `INFO` |
@@ -126,39 +130,31 @@ Main configuration files:
 
 | File | What it sets |
 |---|---|
-| `configs/app/default.yaml` | backend: port, categories and routing, decision deadline 1000 ms and PatchCore wait 500 ms (GPU timing), image sources, assistant |
-| `configs/app/windows_cpu_demo.yaml` | identical except deadline 5000 ms and PatchCore wait 2500 ms, so that escalation fits CPU inference; used by default on Windows (`start_windows.ps1 -OriginalTiming` uses `default.yaml`) |
+| `configs/app/default.yaml` | backend: port, categories and routing, decision deadline 1000 ms and PatchCore wait 500 ms (GPU timing), image sources, assistant limits |
+| `configs/app/windows_cpu_demo.yaml` | used by default on Windows: deadline 5000 ms and PatchCore wait 2500 ms (CPU inference), all 30 categories (28 PatchCore-only), sub-folders included (`start_windows.ps1 -OriginalTiming` uses `default.yaml`) |
 | `configs/inference_service/cloud.yaml` | cloud PatchCore service: port 8001, the 30 categories |
 | `configs/dataset/piad.yaml` | dataset location |
+| `industrial-models/configs/` | model configurations and the immutable model registry ([industrial-models/README.md](industrial-models/README.md)) |
 
-Do not edit `configs/models/model_registry.yaml`, `runs/04_evaluate/` or `predictions/`: the model integrity checks and
-the routing thresholds depend on them.
+Do not edit anything in `industrial-models/` except by the download script: the model integrity checks and the routing
+thresholds depend on it.
 
-## AI assistant (language model)
+## Inspection assistant
 
-The assistant (dashboard page **AI assistant**) is part of the backend, not a separate chatbot. For every question it
-calls read-only query functions over the inspection database and the active configuration (counts and rates, trends,
-latency, reliability, individual inspections, sessions, system status, how the system works), then answers.
+The **Assistant** page answers questions in plain English: "How many inspections were rejected today?", "Why was
+inspection 1a2b3c4d escalated?", "What happened when the cloud service was unavailable?", "What maintenance checks do
+you recommend?". It is part of the backend.
 
-| Mode | When | How answers are produced |
-|---|---|---|
-| Language model | an API key and model are configured | the model chooses the query functions and writes the answer; every number in it must appear in the retrieved data, otherwise the text is withheld and the data is shown instead |
-| Offline | no key, or the model fails or times out | built-in rules write the answer from the same data; a notice says so when the model was unavailable |
+How it works, honestly stated: it is **rule-based**. Fixed rules recognise the question and choose one of a fixed set
+of read-only query functions (counts and rates, trends, latency, reliability, single inspections with scores,
+thresholds and heatmap regions, sessions, rule-based maintenance and operations checks). The answer is a template
+filled with the retrieved values, and the stored facts it used are shown under it, with links. Answers are labelled
+`built-in rules · stored data`. It understands follow-up questions and asks when a question is ambiguous.
 
-Every answer shows which mode produced it and the stored facts it is based on. The assistant cannot change decisions,
-thresholds, routing or models, and never reveals credentials or file locations.
-
-**Set up Claude** (needs internet): create a key at `console.anthropic.com`, then in `.env`:
-
-```
-ANTHROPIC_API_KEY=sk-ant-...
-PIAD_ASSISTANT_MODEL=claude-opus-5-5     # optional on Windows (default); faster: claude-sonnet-5-5, claude-haiku-5-5
-```
-
-Restart the application. The start summary and the assistant page show `language model` mode; without a key they show
-`offline mode` and the reason. **Another provider**: set `PIAD_ASSISTANT_PROVIDER=openai_compatible`,
-`PIAD_ASSISTANT_BASE_URL`, `PIAD_ASSISTANT_MODEL` and, if needed, `PIAD_ASSISTANT_API_KEY` (any OpenAI-compatible
-chat-completions endpoint, including a local server). Details: [docs/GENAI_GUIDE.md](docs/GENAI_GUIDE.md).
+It does not generate free text, does not use a language model, an API key or the internet, and answers immediately.
+It is read-only: it cannot change decisions, thresholds, routing or models, and it refuses requests for SQL,
+credentials, file paths or configuration. Maintenance checks are suggestions triggered by stored evidence, never
+diagnosed physical causes. Guide and example questions: [docs/ASSISTANT_GUIDE.md](docs/ASSISTANT_GUIDE.md).
 
 ## Running the application
 
@@ -187,22 +183,35 @@ The dashboard (the "frontend") is static files in `src/piad_ec/app/static/` serv
 nothing to build or start separately. Without the cloud service the backend runs in a degraded mode in which uncertain
 images go to REVIEW.
 
-**Using it**: on the Live page choose *Folder replay* → root `demo` → `parts-line-v1` → *Start session*, or use
-*Upload image* for a single PNG/JPEG. More: [docs/RUN_SYSTEM.md](docs/RUN_SYSTEM.md) and
-[docs/WINDOWS_SETUP.md](docs/WINDOWS_SETUP.md#10-folder-replay).
+**Using it**
 
-## Model files and data
+- **Demo Mode**: on the Live page click **Use** on *Mixed demo line* (86 images, all 30 categories, category detected
+  per image), then **Start session**. `parts-line-v1` / `parts-faults-v1` are the Sim/CL/Parts demo lines. Needs the
+  demo folders, which are rebuilt from the PIAD dataset ([docs/MODEL_SETUP.md](docs/MODEL_SETUP.md#demo-images)).
+- **Your own images**: Location *PIAD dataset* or *My images* (`data/images/`), open a folder, keep *Include
+  sub-folders* on for the PIAD layout (`test/good`, `test/<defect>`; `ground_truth` mask folders are skipped), choose
+  a category or *Automatic*, **Start session**. A folder without images says where the images are.
+- **Live pacing**: change *Interval* or *Speed* in the *Live pacing* panel while the session runs; *Active* shows the
+  setting in force. On a CPU keep at least 1000 ms per image for PatchCore-only categories (the form proposes 3000 ms).
+- **Single image**: *Inspect one image* → choose a PNG/JPEG → **Inspect image**.
+- **Assistant**: ask in plain language or click a suggested question; follow-up questions keep the context.
+- **Data management**: page *Data management* (storage, sessions with ZIP/CSV/delete, orphan cleanup); in *Inspection
+  history* select rows for ZIP/CSV export or deletion; *Inspection detail* has image download, ZIP and delete.
+  Deletion asks you to type `delete`; recently decided items and the running session are refused.
+
+More: [docs/RUN_SYSTEM.md](docs/RUN_SYSTEM.md) and [docs/WINDOWS_SETUP.md](docs/WINDOWS_SETUP.md#10-folder-replay).
+
+## Models and data
 
 | What | Where | Notes |
 |---|---|---|
-| 32 trained checkpoints (EfficientAD-S pilot, PatchCore Real and Sim) + 2 pretrained networks | `models/checkpoints/`, `models/pretrained/` (3.0 GB) | **not in the Git repository** (too large; licence of the training data unclear). Verified by SHA-256 against `models/MODEL_FILES.sha256` at every start; checkpoints must be read-only. **Keep a backup copy of `models/`.** |
-| PIAD dataset | outside the repository (`PIAD_DATASET_ROOT`) | required to start; read-only |
-| Demo images | `data/demo/parts-line-v1/`, `parts-faults-v1/` | rebuilt from the dataset by `scripts/restore_demo_folders.py` (only the manifests are in Git) |
-| Optional local Qwen3-4B model | `models/llm/` | Linux/GPU only; not needed for the hosted assistant |
+| 32 trained checkpoints (EfficientAD-S pilot, PatchCore Real and Sim) + 2 pretrained networks | `industrial-models/checkpoints/`, `industrial-models/pretrained/` (3.1 GB) | Too large for Git: downloaded from the GitHub Release [`models-v1`](https://github.com/sidGoswami725/PIAD---Inspect/releases/tag/models-v1) by `scripts/download_models.py` (Windows: `scripts\download_models_windows.ps1`, run by the installer). Verified by SHA-256 against `industrial-models/MODEL_FILES.sha256`; checkpoints must be read-only. |
+| Model configurations, registry, thresholds, checksums | `industrial-models/configs/`, `evaluation/`, `predictions/` | in the repository; never edit |
+| PIAD dataset | `data/PIAD_dataset` or `PIAD_DATASET_ROOT` | optional; read-only; not redistributed (no licence found) |
+| Demo images | `data/demo/mixed-line-v1/`, `parts-line-v1/`, `parts-faults-v1/` | rebuilt from the dataset by `scripts/restore_demo_folders.py` (only the manifests are in Git) |
 
-Install or verify the model files: Windows `scripts\import_models_windows.ps1 [-Bundle <folder>]` (or `-VerifyOnly`);
-Linux `scripts/import_models.sh <bundle>`. Details and asset list: [docs/MODEL_SETUP.md](docs/MODEL_SETUP.md),
-[MODEL_ASSETS.md](MODEL_ASSETS.md).
+Model list, preprocessing, thresholds and the download options (offline copy, mirror, verify only):
+[industrial-models/README.md](industrial-models/README.md). Dataset and demo images: [docs/MODEL_SETUP.md](docs/MODEL_SETUP.md).
 
 ## Linux with an NVIDIA GPU
 
@@ -212,11 +221,10 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.lock.txt
 .venv/bin/python -m pip install -c requirements.lock.txt -r requirements-models.lock.txt
 .venv/bin/python -m pip install --require-hashes --no-deps -r requirements-service.lock.txt
-.venv/bin/python -m pip install --require-hashes --no-deps -r requirements-assistant.lock.txt   # optional: Claude assistant
 .venv/bin/python -m pip install -e . --no-deps
-scripts/import_models.sh /path/to/model-bundle
-ln -s /path/to/PIAD_dataset data/PIAD_dataset
-.venv/bin/python scripts/restore_demo_folders.py
+.venv/bin/python scripts/download_models.py
+ln -s /path/to/PIAD_dataset data/PIAD_dataset            # optional: Demo Mode
+.venv/bin/python scripts/restore_demo_folders.py         # optional: Demo Mode
 scripts/demo.sh check && scripts/demo.sh up demo
 ```
 
@@ -231,9 +239,9 @@ powershell -ExecutionPolicy Bypass -File scripts\test_windows.ps1 -Pipeline     
 ```
 
 On Linux: `.venv/bin/python -m pytest` (add `PIAD_GPU_TESTS=1` for the real-model tests) and
-`scripts/30_system_e2e.py`. Stop the application before running the real-model tests. Results of the Windows runs:
-[docs/WINDOWS_SETUP.md, section 17](docs/WINDOWS_SETUP.md#17-verification-and-tests); of the Linux release:
-[RELEASE_VERIFICATION.md](RELEASE_VERIFICATION.md).
+`scripts/30_system_e2e.py`. Stop the application before running the real-model tests. Results:
+[RELEASE_VERIFICATION.md](RELEASE_VERIFICATION.md) and
+[docs/WINDOWS_SETUP.md, section 17](docs/WINDOWS_SETUP.md#17-verification-and-tests).
 
 ## Troubleshooting
 
@@ -242,11 +250,11 @@ On Linux: `.venv/bin/python -m pytest` (add `PIAD_GPU_TESTS=1` for the real-mode
 | Symptom | First thing to try |
 |---|---|
 | `running scripts is disabled on this system` | use `powershell -ExecutionPolicy Bypass -File ...` as shown |
-| `[FAIL] model registry and checkpoints` | `scripts\import_models_windows.ps1 -VerifyOnly`; restore `models/` from your backup |
-| `[FAIL] folder root 'piad' (PIAD dataset)` | set `PIAD_DATASET_ROOT` (in `.env` on Windows) |
+| `[FAIL] model registry and checkpoints` or `[FAIL] pretrained networks` | `scripts\download_models_windows.ps1` (it downloads only what is missing or wrong); `-Verify` only checks |
+| Model download fails | check the internet connection and run it again (it resumes); or download the three archives from the release page by hand and use `-FromDir <folder>` |
+| Mixed demo line not shown / `piad` folder unavailable | the PIAD dataset is not set up: put it at `data\PIAD_dataset` or set `PIAD_DATASET_ROOT` (in `.env` on Windows), then `.venv\Scripts\python.exe scripts\restore_demo_folders.py` |
 | `[FAIL] backend port 8000: in use` | `scripts\status_windows.ps1`, then `scripts\stop_windows.ps1` |
 | Status bar shows `cloud: unreachable` | `scripts\demo_windows.ps1 cloud-start demo`; uncertain images are held for REVIEW meanwhile |
-| Assistant says `offline mode` | set `ANTHROPIC_API_KEY` in `.env` and restart; the page shows the reason |
 | Many REVIEW results on a CPU | start without `-OriginalTiming` and use a 3000 ms replay interval |
 
 More: [docs/WINDOWS_SETUP.md](docs/WINDOWS_SETUP.md#15-troubleshooting), [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
@@ -255,10 +263,13 @@ More: [docs/WINDOWS_SETUP.md](docs/WINDOWS_SETUP.md#15-troubleshooting), [docs/T
 
 | Component | Status |
 |---|---|
-| Backend, database, dashboard, analytics, exports, history, assistant (offline and language-model modes) | implemented and tested (automated tests; end-to-end runs with the real models) |
+| Backend, database, dashboard, analytics, exports, deletion, history, assistant | implemented and tested (automated tests; end-to-end runs with the real models) |
+| Assistant | rule-based: it answers the question shapes it knows (see the guide) and otherwise lists what it can answer; it does not hold a free conversation |
 | Cloud PatchCore (30 categories) | experimentally validated on PIAD; served scores reproduce the stored research scores (GPU exactly, CPU within 1.4e-5) |
 | Edge EfficientAD-S | **pilot**: weaker than PatchCore and sensitive to lighting (rejects good Filter parts under the test lighting) |
 | Routing thresholds | a **demo policy** derived from validation images, not calibrated for production; edge models exist for 2 of the 30 categories |
+| PatchCore thresholds | set for a 5 % false-reject rate on validation images; some categories then accept real defects (measured: on Real/CL/01Valve, defect scores 1.98–2.58 against a threshold of 3.23, so the defective valves tested were accepted). Thresholds are deliberately unchanged |
+| CPU throughput | about 2 s per image when both models run; with no interval between images the queue overflows and uncertain images end in SYSTEM FAILURE (fail-safe) |
 | Folder replay, single-image upload | tested with the real models on Windows (CPU) and Linux (GPU) |
 | Browser camera, device camera | implemented; not validated with physical cameras |
 | Actuator | **simulated** only |
@@ -276,17 +287,17 @@ dataset have their own terms: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 ## Repository layout
 
 ```
-README.md, MODEL_ASSETS.md, THIRD_PARTY_NOTICES.md, RELEASE_VERIFICATION.md, .env.example
-configs/      YAML configuration: app (default + Windows CPU timing), cloud service, models + registry, dataset, assistant
+README.md, THIRD_PARTY_NOTICES.md, RELEASE_VERIFICATION.md, .env.example
+industrial-models/  model assets: configs + immutable registry, thresholds (evaluation/, predictions/), checksums,
+                    release_assets.json; checkpoints/ and pretrained/ are downloaded (git-ignored)
+configs/      YAML configuration: app (default + Windows CPU timing), cloud service, dataset
 src/piad_ec/  Python package: app (backend + dashboard in app/static), inference_service (cloud), service (decisions),
-              acquisition, assistant, llm_server (optional local model), ops (operator tool), predict + inference (models)
-scripts/      Windows: *_windows.ps1 / .cmd, verify_*_windows.py; Linux: demo.sh, run_*.sh, import/export/download_*.sh;
-              restore_demo_folders.py, 30_system_e2e.py
-models/       MODEL_FILES.sha256 (the model files themselves are git-ignored; keep a backup)
-runs/, predictions/   stored validation results the routing thresholds are computed from (do not edit)
+              acquisition, assistant (rule-based), ops (operator tool), predict + inference (models)
+scripts/      Windows: *_windows.ps1 / .cmd, verify_*_windows.py; Linux: demo.sh, run_*.sh;
+              download_models.py, build_model_release.py, restore_demo_folders.py, 30_system_e2e.py
 data/demo/    demo-folder manifests; data/app/ = runtime data (git-ignored)
 docs/         guides: WINDOWS_SETUP, INSTALLATION, MODEL_SETUP, RUN_SYSTEM, END_TO_END_TESTING, CAMERA_SETUP,
-              GENAI_GUIDE, TROUBLESHOOTING
+              ASSISTANT_GUIDE, TROUBLESHOOTING
 tests/        automated tests (pytest)
 requirements*.txt / *.in   pinned dependencies: Linux (CUDA) locks and requirements-windows-*.lock.txt (CPU)
 ```

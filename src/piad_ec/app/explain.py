@@ -27,6 +27,8 @@ def routing_explanation(d: dict | None) -> str:
         if rs == "uncertain":
             s = (f"Edge score {_f(d['edge_score'])} lies between {_f(lo)} and {_f(hi)} (uncertain), so the item was "
                  "escalated to the cloud model.")
+        elif d["edge_status"] == "not_configured":
+            s = "This product category has no edge model, so the item was inspected by the cloud model (PatchCore) only."
         else:
             s = f"The edge model gave no valid score (status {d['edge_status']}), so the item was sent to the cloud."
         if d["source"] == "cloud":
@@ -40,9 +42,14 @@ def routing_explanation(d: dict | None) -> str:
             s += (f" No valid cloud verdict was available (cloud status: {d['cloud_status']}); the configured edge "
                   f"fallback threshold {_f(t.get('fallback_tau'))} gave {d['decision'].upper()}.")
     if d["outcome"] == "SYSTEM_FAILURE":
-        s = (f"No valid score was available from the edge (status {d['edge_status']}) or the cloud (status "
-             f"{d['cloud_status']}). This is a system failure, not a product verdict; the item was put on a safe "
-             "hold.")
+        if d["edge_status"] == "not_configured":
+            s = (f"This category is inspected by the cloud model only, and no valid cloud score was available (status "
+                 f"{d['cloud_status']}). This is a system failure, not a product verdict; the item was put on a safe "
+                 "hold.")
+        else:
+            s = (f"No valid score was available from the edge (status {d['edge_status']}) or the cloud (status "
+                 f"{d['cloud_status']}). This is a system failure, not a product verdict; the item was put on a safe "
+                 "hold.")
     if d.get("deadline_met") is False:
         s += " The decision was final after the item's deadline."
     return f"{s} {pol}"

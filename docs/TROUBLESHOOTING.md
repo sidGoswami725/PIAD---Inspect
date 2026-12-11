@@ -16,7 +16,6 @@ Logs of an instance are in `data/app/<instance>/logs/`:
 |---|---|
 | `backend.out` | Backend start-up and errors |
 | `cloud_service.out` | Cloud PatchCore service |
-| `llm_server.out` | Qwen language model (only with `--llm`) |
 | `app.jsonl` | One JSON line per backend event |
 
 Show the end of a log with, for example, `tail -n 50 data/app/demo/logs/backend.out`.
@@ -25,15 +24,14 @@ Show the end of a log with, for example, `tail -n 50 data/app/demo/logs/backend.
 
 **How to recognise it:**
 - `check` shows `[FAIL] backend port 8000: in use` (or `cloud service port 8001`);
-- `up` stops with `ERROR: pre-start checks failed: backend port 8000: in use`;
-- with `--llm`: `[WARN] language-model port 8002: in use`.
+- `up` stops with `ERROR: pre-start checks failed: backend port 8000: in use`.
 
 **Causes and fixes:**
 1. **The system is already running**, often under another instance name. Check `scripts/demo.sh status <name>` for
    your instances, then stop it with `scripts/demo.sh down <name>`.
 2. **Another program uses the port.** Find it with `ss -ltnp | grep ':8000'`. The process name is shown; it may be
    hidden if the process belongs to another user. Close that program.
-3. **Use other ports:** `scripts/demo.sh up demo --port 8010 --cloud-port 8011 --llm-port 8012`, then open
+3. **Use other ports:** `scripts/demo.sh up demo --port 8010 --cloud-port 8011`, then open
    `http://127.0.0.1:8010/app/`. `present`, `status` and `down` find the ports by themselves.
 
 **`ERROR: instance 'demo' is already running`** is a related message: one of the instance's processes is still alive.
@@ -87,36 +85,14 @@ ready after 300 s`. The cloud service is stopped again automatically.
 
 **How to recognise it:**
 - `CUDA out of memory` in a log;
-- `[WARN] GPU: … MiB free of 16376` in `check` (less than about 5 GB free);
-- with `--llm`: `WARNING: local language model not started (not enough free GPU memory for the language model (… GiB
-  free, 11.5 GiB needed incl. 1.5 GiB kept for the backend)); the assistant runs in offline mode`.
+- `[WARN] GPU: … MiB free of 16376` in `check` (less than about 5 GB free).
 
 **What to do:**
 1. Run `nvidia-smi`. The bottom table lists the processes using the GPU.
 2. Stop other GPU programs: other instances (`scripts/demo.sh down <name>`), training jobs, notebooks, a running
    `pytest`.
-3. Start without `--llm`. The inspection system needs about 4 GB; with Qwen, about 12–13 GB.
+3. The inspection system needs about 4 GB of GPU memory.
 4. Do not run the automated tests while the system runs: they load models too.
-
-## Qwen unavailable
-
-**How to recognise it:**
-- `up --llm` prints `WARNING: local language model not started (<reason>); the assistant runs in offline mode`;
-- or answers carry the notice "The language model was not used for this answer …".
-
-The inspection system works normally in both cases.
-
-| Reason in the warning | Fix |
-|---|---|
-| `local language model: packages: transformers not installed` | `.venv/bin/python -m pip install --require-hashes --no-deps -r requirements-llm.lock.txt` |
-| `local language model: files: … missing [...]` | Download the model ([INSTALLATION.md, section 7](INSTALLATION.md#7-optional-local-language-model-qwen3-4b)). |
-| `language-model port 8002: in use` | Stop the program using it, or use `--llm-port 8012`. |
-| `not enough free GPU memory …` | See [GPU out of memory](#gpu-out-of-memory). |
-| `the language-model server exited during start-up …` / `the language model could not be loaded (…)` | `tail -n 50 data/app/demo/logs/llm_server.out`. A SHA-256 mismatch means a weight file is damaged: download it again. |
-| Notice under answers: "…could not be reached" | Qwen stopped while the system was running. Restart: `scripts/demo.sh down demo`, then `scripts/demo.sh up demo --llm`. |
-| Notice under answers: busy or timed out | Qwen was busy with another answer, or the answer took too long. Ask again when no images are being processed ([GENAI_GUIDE.md](GENAI_GUIDE.md#4-when-to-ask-questions)). |
-
-Check the whole set-up with `scripts/demo.sh check --quick --llm`.
 
 ## Dashboard not loading
 
@@ -160,9 +136,10 @@ The dashboard shows these messages on the Live page (Browser camera tab):
 
 | Message | Fix |
 |---|---|
-| `[FAIL] model registry and checkpoints: … problems: …` | A model file is missing or changed (SHA-256 differs). Install the files again: `scripts/import_models.sh BUNDLE_FOLDER` ([MODEL_SETUP.md](MODEL_SETUP.md)). Never edit `configs/models/model_registry.yaml` or the checkpoints. |
+| `[FAIL] model registry and checkpoints: … problems: …` | A model file is missing or changed (SHA-256 differs). Install the files again: `.venv/bin/python scripts/download_models.py` (Windows: `scripts\download_models_windows.ps1`; it replaces only missing or damaged files; [MODEL_SETUP.md](MODEL_SETUP.md#1-model-weights)). Never edit `industrial-models/configs/model_registry.yaml` or the checkpoints. |
+| `[FAIL] pretrained networks: … missing` | The same command. |
 | `[FAIL] demo folders: no demo folders` or `[FAIL] demo folder parts-line-v1: … missing [...]` / `changed [...]` | Rebuild it from your PIAD copy: `.venv/bin/python scripts/restore_demo_folders.py` ([INSTALLATION.md](INSTALLATION.md#5-dataset-and-demo-images)). |
-| `[FAIL] folder root 'piad' (PIAD dataset): not found: …` | The dataset is not at `data/PIAD_dataset` and `PIAD_DATASET_ROOT` is not set. In the current version the backend **cannot start** without it (checked for this release): link the dataset (`ln -s /path/to/PIAD_dataset data/PIAD_dataset`) or set `PIAD_DATASET_ROOT` ([MODEL_SETUP.md](MODEL_SETUP.md#3-the-piad-dataset)). |
+| folder root 'piad' (PIAD dataset) missing | The dataset is not at `data/PIAD_dataset` and `PIAD_DATASET_ROOT` is not set. The system still starts; only Demo Mode and the `piad` folder are unavailable. To use them: link the dataset (`ln -s /path/to/PIAD_dataset data/PIAD_dataset`) or set `PIAD_DATASET_ROOT` ([MODEL_SETUP.md](MODEL_SETUP.md#2-the-piad-dataset)). |
 | Live page: a folder shows `0 image(s) in this folder` | That folder has no images directly inside. Click into a sub-folder, for example `parts-line-v1`. |
 
 ## Insufficient disk space
@@ -177,7 +154,7 @@ The dashboard shows these messages on the Live page (Browser camera tab):
    instance to `data/app/_archive/`.
 3. Then delete archives you are sure you do not need, by hand (`data/app/_archive/<name>-<time>/`). Each inspection
    uses about 0.31 MB.
-4. **Never delete** `models/`, `runs/04_evaluate/`, `predictions/` or the dataset. The application needs them.
+4. **Never delete** `industrial-models/` or the dataset. The application needs them.
 
 ## Corrupt input images
 

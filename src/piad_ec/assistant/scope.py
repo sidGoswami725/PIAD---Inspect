@@ -1,7 +1,6 @@
 """Which categories and acquisition sources a question names (Phase 6.8 scope review).
 
-Used by both the offline rules and the language-model scope guard, so that both modes read a question's scope the same
-way:
+Used by the assistant's rules to read a question's scope:
 
 - **Named explicitly:** a category by its full key (``Sim/CL/Parts``), its numbered name (``11Filter``), ``<name>
   category`` / ``category <name>`` / ``<name> line``, or the bare name. A source by its words (``laptop camera``,
