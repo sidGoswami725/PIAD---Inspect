@@ -16,16 +16,17 @@ API key, account or cloud service: everything runs on the local computer.
 2. [Architecture](#architecture)
 3. [Prerequisites](#prerequisites)
 4. [Quick start on Windows](#quick-start-on-windows)
-5. [Configuration and environment variables](#configuration-and-environment-variables)
-6. [Inspection assistant](#inspection-assistant)
-7. [Running the application](#running-the-application)
-8. [Models and data](#models-and-data)
-9. [Linux with an NVIDIA GPU](#linux-with-an-nvidia-gpu)
-10. [Tests](#tests)
-11. [Troubleshooting](#troubleshooting)
-12. [What is validated, and limitations](#what-is-validated-and-limitations)
-13. [Licensing](#licensing)
-14. [Repository layout](#repository-layout)
+5. [Running on another PC (from GitHub)](#running-on-another-pc-from-github)
+6. [Configuration and environment variables](#configuration-and-environment-variables)
+7. [Inspection assistant](#inspection-assistant)
+8. [Running the application](#running-the-application)
+9. [Models and data](#models-and-data)
+10. [Linux with an NVIDIA GPU](#linux-with-an-nvidia-gpu)
+11. [Tests](#tests)
+12. [Troubleshooting](#troubleshooting)
+13. [What is validated, and limitations](#what-is-validated-and-limitations)
+14. [Licensing](#licensing)
+15. [Repository layout](#repository-layout)
 
 ## Features
 
@@ -110,6 +111,72 @@ powershell -ExecutionPolicy Bypass -File scripts\stop_windows.ps1
 
 Nothing needs to be activated: the scripts call `.venv\Scripts\python.exe` directly. To work in the environment by
 hand: `.\.venv\Scripts\Activate.ps1`.
+
+## Running on another PC (from GitHub)
+
+Step by step for anyone setting the system up on their own Windows computer (tested on Windows 11). Nothing in the repository
+depends on the computer it was made on: all paths are relative to the folder you clone into.
+
+**1. Install the prerequisites** (once per computer)
+
+- Python **3.10.11** (PowerShell): `winget install --id Python.Python.3.10 --version 3.10.11 --scope user`
+  (or the installer from python.org; tick "py launcher"). Other Python versions are not supported.
+- Git (optional; you can download the ZIP instead): `winget install --id Git.Git`
+- About 6 GB of free disk space and an internet connection for the installation. Chrome or Edge.
+
+**2. Get the code**
+
+```powershell
+cd $HOME\Documents
+git clone https://github.com/sidGoswami725/PIAD---Inspect.git
+cd PIAD---Inspect
+```
+
+Without Git: on the GitHub page choose **Code > Download ZIP**, extract it, open PowerShell in the extracted folder
+(the one that contains `scripts\`) and unblock the downloaded scripts once:
+`Get-ChildItem -Recurse | Unblock-File`
+
+**3. Install** (once; most of the time is the 3.1 GB model download)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install_windows.ps1
+```
+
+This creates `.venv`, installs the packages (CPU-only PyTorch, no GPU needed), downloads the model weights
+(about 3.1 GB, from the GitHub Release `models-v1`) into `industrial-models\`, checks every file's SHA-256 and runs
+the pre-start checks. It can be run again safely; finished steps are skipped.
+
+- **No internet / slow connection:** copy the three model archives (`piad-models-*.zip`) from another computer onto
+  a USB stick and run `powershell -ExecutionPolicy Bypass -File scripts\install_windows.ps1 -ModelsFromDir E:\models`
+  (use your folder). The archives are checked the same way.
+- If the model download fails with "404", the archives have not been attached to the GitHub Release yet; ask the
+  repository owner for them and use `-ModelsFromDir`.
+
+**4. (Optional) Add the PIAD dataset** — only needed for Demo Mode and the `piad` image folder. Get it from its
+authors ([docs/MODEL_SETUP.md](docs/MODEL_SETUP.md#2-the-piad-dataset)), put it at `data\PIAD_dataset` (it must
+contain `Real\` and `Sim\`), or copy `.env.example` to `.env` and set `PIAD_DATASET_ROOT` there. Then rebuild the demo
+images:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\restore_demo_folders.py
+```
+
+Without the dataset everything else works: uploads, live camera, watched folders, history, analytics, exports and
+the assistant.
+
+**5. Start, use, stop**
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\start_windows.ps1   # or double-click scripts\start_windows.cmd
+```
+
+The first start takes about 2 minutes (30 models are loaded). Then open **http://127.0.0.1:8000/app/** in Chrome or
+Edge. To stop: `powershell -ExecutionPolicy Bypass -File scripts\stop_windows.ps1` (or double-click
+`scripts\stop_windows.cmd`).
+
+**6. Check the installation** (optional): `powershell -ExecutionPolicy Bypass -File scripts\test_windows.ps1`.
+Problems: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md). Linux with an NVIDIA GPU:
+[Linux with an NVIDIA GPU](#linux-with-an-nvidia-gpu).
 
 ## Configuration and environment variables
 

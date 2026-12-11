@@ -1,63 +1,53 @@
-# Release verification (2026-11-14)
+# Release verification
 
-What was checked on **this release folder**, independently of the development workspace: a fresh Python environment
-was created inside the folder, the model files were installed from a model bundle with `scripts/import_models.sh`, and
-the PIAD dataset was provided through `data/PIAD_dataset`. Hardware: Ubuntu 22.04, RTX A4000 16 GB (driver 580),
-Ryzen 9 7950X, 62 GB RAM. Another instance of the application was running on the same PC at the time, so the release
-was tested on other ports (8100/8101, and free ports chosen by the tests); it was not touched.
+What was checked for this release, how, and the results, including what did not pass. Date: 2026-12-11.
 
-## Passed
+## Method: a fresh clone on a separate folder
 
-| Check | Result |
-|---|---|
-| Fresh install from the lock files (`python3 -m venv .venv` + the 4 commands in docs/INSTALLATION.md) | Installed; `pip check`: no broken requirements; `torch 2.14.0+cu130`, CUDA available |
-| Missing-asset handling (no models, no dataset, no demo images) | `scripts/demo.sh check` lists each missing item as `[FAIL]` with its fix; the backend stops with a `FileNotFoundError` naming the missing checkpoint / dataset folder |
-| `scripts/import_models.sh` | 34 files installed and SHA-256-verified; checkpoints made read-only; a second run changes nothing |
-| `scripts/restore_demo_folders.py` | Both demo folders rebuilt from the dataset; all 48 files match the manifests, byte-identical to the development copies |
-| Dataset location via `PIAD_DATASET_ROOT` and via `data/PIAD_dataset`; scripts started from another directory | Both work |
-| `scripts/demo.sh check` (full SHA-256 re-hash) | 19 checks, 0 failed (2 warnings before the optional packages were installed; 22 checks with `--llm`, 1 warning: Qwen files not downloaded) |
-| `scripts/demo.sh up` / `status` / `down` | Ready in 44–46 s; backend, 2 edge models (EXPERIMENTAL), cloud service with 30/30 categories ready; clean stop, 0 undecided inspections |
-| Cloud start-up self-check (one stored validation image per category) | 30/30 ok, scores equal to the stored research scores |
-| Routing thresholds | Identical to the development installation (Parts: 0.1372 / 0.2563 / cloud 2.5039; Filter: 0.1586 / 0.2980 / cloud 1.8429) |
-| Health and readiness endpoints, dashboard page and static files | `/api/v1/health` alive, `/api/v1/health/ready` ready, `/app/` 200, `/static/js/app.js` 200 |
-| Demonstration sequence `scripts/demo.sh present` (folder replay) | Parts line: 24 ACCEPT / 12 REJECT / 0 REVIEW, 12 escalated to PatchCore; genuine cloud outage: 12 / 12 / 12 REVIEW; cloud restarted in 41 s |
-| Automated tests, required + optional packages, `PIAD_GPU_TESTS=1 PIAD_FULL_CHECK=1` | **353 passed, 2 skipped** (the two Qwen tests) |
-| Automated end-to-end test `scripts/30_system_e2e.py` (real models, headless Chrome) | **27/27 checks pass**: edge scores equal the stored scores (max rel. diff 7.5e-6), cloud verdicts equal (0.0), dashboard pages, CSV exports, analytics, offline assistant, graceful stop, database invariants |
+The release was committed, then **cloned with Git into a new, empty folder** whose path contains spaces
+(`...\fresh pc\PIAD---Inspect`), with no access to the development folder's Python environment, model files, data or
+dataset. Everything below ran inside that clone, on Windows 11 (Intel Core i5-1135G7, 16 GB RAM, no GPU, Python
+3.10.11):
 
-## Failed, then explained
+1. `scripts\install_windows.ps1`: new `.venv`, all packages from the Windows lock files, then the model weights
+   downloaded by `scripts\download_models.py` from a **local web server holding the three release archives** (standing
+   in for the GitHub Release, through `PIAD_MODELS_BASE_URL`; the archives are byte-identical to the ones published,
+   SHA-256 in `industrial-models/release_assets.json`).
+2. First **without the PIAD dataset** (the clone's parent folder has none), then with `PIAD_DATASET_ROOT` pointing to
+   a read-only copy for Demo Mode.
+
+No language model, API key, Hugging Face account or Ollama was installed or used. No file outside the clone was read,
+except the PIAD dataset in step 2 (not redistributable; optional).
+
+## Results
 
 | Check | Result |
 |---|---|
-| Automated tests with **only the required** packages | 346 passed, 7 failed, 2 skipped. 6 failures in `tests/test_assistant.py` need the optional `anthropic` package (`requirements-assistant.lock.txt`); 1 was a link to this file before it existed. With the optional lock files installed: all pass (above). |
+| Clone size | 4.8 MB, 195 files; no file over 300 KB; launchers (`.cmd`, `.ps1`) checked out with CRLF line endings |
+| Installer, first run | packages installed, `pip check` clean; 3 archives downloaded (1.60 + 1.24 + 0.33 GB), each SHA-256-checked, 34 files installed and verified, checkpoints read-only |
+| Installer, first run, **found a bug** | without the dataset the pre-start check marked the missing demo images as `[FAIL]` and the installer stopped. Fixed (missing demo images are now a warning: Demo Mode is unavailable, everything else works) and verified |
+| Installer, second run | `all 34 model files are already installed with the right SHA-256; nothing to download`; checks: 20, 0 failed, 5 warnings (dataset, demo images, `data/images` not present) |
+| Start without the dataset (`start_windows.ps1`) | ready in 119 s; 30 PatchCore categories, 2 EfficientAD-S edge models; summary `Assistant: rule-based (offline; no language model)` |
+| Dashboard in headless Chrome | Live inspection, Production overview, Inspection history, System health and Assistant pages render; no page claims a language model; a question asked through the Assistant page is answered (`built-in rules · stored data`) |
+| API feature check without the dataset | 23 of 23 passed: image upload (edge, then PatchCore), PatchCore-only category, history, detail with heatmaps, analytics, CSV and ZIP export, deletion (refused for a just-decided item, refused without confirmation, then done; item gone), assistant answers and refusals (SQL, secrets), no language-model endpoint |
+| Demo images rebuilt from the dataset | `mixed-line-v1` 86, `parts-faults-v1` 12, `parts-line-v1` 36 files, all SHA-256 verified |
+| Upload of a stored demo image | edge 0.1385, PatchCore 2.4708: the stored research scores; ACCEPT |
+| Stream (normal mode), Parts line, 36 images | 36 captured, 36 decided, 0 dropped, 0 read failures, 0 SYSTEM_FAILURE (15 ACCEPT, 12 REJECT, 9 REVIEW: the session was deliberately sped up to 500 ms per image, below the documented CPU minimum of 1000 ms, so some PatchCore waits expired and were held for REVIEW, the fail-safe) |
+| Live stream settings | interval and speed changed while running (applied: 1000 ms, speed 2, effective 500 ms); invalid value refused (HTTP 422) |
+| Demo Mode (Mixed demo line, automatic category) | started on 86 files; stopped after 40 s: 14 inspections, 14 different categories, each detected from its file |
+| Deletion | a just-decided inspection refused (409); deleted after 32 s; a whole session deleted (14 inspections, 42 files); orphan clean-up found 0 files |
+| Assistant | status `mode: rules`, `method: rule-based`; answers in 0.01–0.03 s; maintenance checks list stored evidence; SQL and token requests refused |
+| Real models: registry and checkpoints | 5 entries, SHA-256 and read-only flags verified |
+| Real models: EfficientAD-S on the CPU | Parts and Filter, 40 stored images each: all within the tolerance 1e-4 (largest relative difference 1.38e-5 and 4.8e-6) |
+| Real models: PatchCore cloud service | all 30 categories loaded and self-checked (largest difference 1.22e-5, CPU tolerance 1e-4); one shared feature extractor; temporary files removed after 10 requests and an invalid image |
+| Real models: PatchCore scores vs stored GPU scores, **strict tolerance 1e-5** | **not passed**: 3 of 40 images slightly over 1e-5 (largest 1.34e-5; absolute difference about 2e-5 on scores of 1.1–1.5, thresholds 2.84 and 3.23, so no decision changes). This is the known CPU/GPU float32 rounding difference, the same 1.34e-5 measured on this PC on 2026-11-14 (docs/WINDOWS_SETUP.md, section 16); the 1e-5 limit is the GPU test's. The tolerance was not changed |
+| End-to-end pipeline (`scripts\verify_pipeline_windows.py`) | **partly run**: start-up 134 s (30/30 PatchCore self-checks passed), Parts line 36 inspections (24 ACCEPT, 12 REJECT, 12 escalated to PatchCore, 0 SYSTEM_FAILURE); the run was then stopped, so the cloud-outage, PatchCore-timeout and crash-recovery steps were **not** run for this release (they last passed on 2026-11-14, on an earlier version) |
+| Automated tests (development folder, same commit) | 355 collected: **350 passed, 0 failed, 5 skipped** (4 need `PIAD_GPU_TESTS=1`, i.e. the real models inside pytest, covered by the checks above; 1 needs a computer without a camera) |
 
-## Not tested
+## Not verified
 
-| Item | Why |
-|---|---|
-| `scripts/download_pretrained.sh` | Not run: the pretrained files came from the model bundle. The URLs and SHA-256 values are the pinned ones from `configs/models/`. |
-| `scripts/export_model_bundle.sh` from another PC | Run once on the development workstation (34 files, verified). |
-| Install on a second, different PC | Only this PC was available. |
-| Real cameras (laptop browser camera, USB/device camera), physical actuator, remote cloud over a network | No hardware / not part of this release test. |
-| CPU-only operation | Not supported by the default configuration (CUDA). |
-
-## Update 2026-11-14: single-image upload (dashboard "Upload image" button)
-
-New: `src/piad_ec/app/static/js/upload.js` (+ 4 lines in `live.js`), tests `tests/test_upload_ui.py`. The button posts
-the file to the existing `POST /api/v1/inspections` (`services.process_image`, the function folder replay uses); no
-backend, model, threshold or routing change. For this round the Qwen model was linked (read-only) into
-`models/llm/`.
-
-| Check | Result |
-|---|---|
-| Automated tests, all optional packages, Qwen model present, `PIAD_GPU_TESTS=1 PIAD_FULL_CHECK=1` | **361 passed, 0 skipped** (incl. the 6 new upload tests and the 2 Qwen GPU tests) |
-| New tests with mock models in headless Chrome | PNG and JPEG upload → result card, history, 1 decision + 1 simulated actuation each, files under `images/<day>/`; refused in the browser: no file, GIF, PDF, BMP, empty; refused by the server with nothing stored: text named `.png` and truncated PNG (`invalid_image`), file over the limit (`too_large`), unknown category (`unknown_category`); cloud unreachable → REVIEW / HOLD_FOR_REVIEW; failing edge model → SYSTEM_FAILURE / SAFE_HOLD; offline assistant counts uploads |
-| **Real-model** test (GPU): upload of `parts_line_001.png` through the button, EfficientAD-S pilot | Edge score equal to the stored research score; ACCEPT; heatmap shown |
-| **Full real stack** (`up --llm`, ports 8100–8102), uploads through the dashboard in headless Chrome | `parts_line_002.png` (Sim/CL/Parts): edge 0.138501 (= stored score), uncertain → PatchCore 2.4708 → ACCEPT, actuator PASS (simulated). A PIAD Real/IL/11Filter camera photo (JPEG) and the same photo enlarged to 4032×3024 (phone resolution, 287 KB): edge ≈ 0.296 (uncertain) → PatchCore ≈ 2.27 → REJECT. No JavaScript errors. |
-| Real cloud outage (`cloud-stop`) then upload of an uncertain image | REVIEW, actuator HOLD_FOR_REVIEW, events `cloud_unavailable`, `held_for_review` |
-| Qwen3-4B assistant over the uploaded records | Language-model mode; answer "6 inspections … ACCEPT 2, REJECT 4", matching the database |
-| History filter `source_type=api_upload`; database after `down` | 7 uploads listed; items 7 = decisions 7 = actuations 7; `integrity_check` ok; 0 undecided |
-
-**Not tested:** a real photograph taken with a phone (none available here); EXIF-rotated photos (the rotation tag is
-not applied - documented in docs/RUN_SYSTEM.md, section 8.1). **Found:** the test suite needs the model files installed
-even for mock-model tests (the backend verifies the checkpoints at start-up); now stated in the README and
-INSTALLATION.md.
+- The download from the **real GitHub Release URL**: the archives had not been uploaded when this was written (see the
+  release notes / README). The same files were served from a local web server instead.
+- Physical cameras (browser and device camera): implemented; only Chrome's synthetic camera is covered by the tests.
+- A second physical PC: the fresh clone ran on the development PC, in a separate folder with its own environment.
+- Linux/GPU installation of this release (the scripts and paths are shared; not re-run for this release).

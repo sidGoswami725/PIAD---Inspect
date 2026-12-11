@@ -515,25 +515,21 @@ open dashboard, a genuine cloud outage and restart, PNG / JPEG / phone-size / Fi
 analytics, CSV exports, the assistant, a PatchCore timeout (injected delay, labelled as such), graceful stop, database
 invariants and crash recovery. Report: `data\app\_verification\pipeline-<time>.json`.
 
-**Results on the tested PC (2026-12-11, final version):**
+**Results on the tested PC (2026-12-11, release; details in [RELEASE_VERIFICATION.md](../RELEASE_VERIFICATION.md)):**
 
 | Run | Result |
 |---|---|
-| `pytest` (whole suite, application stopped; hosted-LLM upgrade 2026-12-11) | **440 passed, 1 failed, 8 skipped**. The failure is `test_browser_camera_with_chromes_synthetic_camera_sends_frames_into_the_pipeline`: it passes when run on its own, fails only after the folder-replay browser test in the same run, and fails the same way with the code from before the upgrade (408 passed, 0 failed, 7 skipped on 2026-12-10) |
-| Hosted language model (`tests/test_llm_hosted.py`, stand-in router) | 31 passed: no token → offline; grounded answers; invented numbers or causes withheld; 401/402/403/404/500 fall back at once; 429/503 retried, then fallback; timeout; error inside a stream; unreachable router; token never logged or shown; Windows mode switch. Live hosted test skipped (no token on this PC) |
-| Real backend in each assistant mode (port 8010) | offline, auto without token, hosted with an invalid token (real router: HTTP 401 → offline answer with notice), local (Ollama: ready): all started and answered |
-| Real application, real models (`start_windows.ps1`) | mixed demo: 23 images, 23 categories, category of every image detected correctly; Sim/CL/Parts with both models: 41 images, 0 SYSTEM FAILURE; live pacing 2000 / 1000 / 500 / 3000 ms requested → 2013 / 1004 / 507 / 3014 ms observed; invalid settings refused (422) |
-| Export / delete on the real data | session ZIP (CSV + 23 images + 23 heatmaps + manifest), CSV, image download; deletions removed the records and their files with 0 orphaned files afterwards; the running session and recent inspections were refused; audit records kept |
-| Local language model (Qwen3-4B Q4_K_M in Ollama) | 4 question types answered and verified against the records (20–110 s each); with a session running, 0 of 86 images failed while it answered (51 of 86 before the priority fix) |
+| `pytest` (whole suite, application stopped) | **350 passed, 0 failed, 5 skipped** |
+| Fresh Git clone in a new folder: `install_windows.ps1` | packages installed; 3 model archives downloaded (from a local copy of the release files), SHA-256-checked, 34 files installed; pre-start checks 0 failed |
+| Fresh clone, application (`start_windows.ps1`) | ready in 119 s without the dataset; dashboard pages rendered in headless Chrome; upload, stream (36 images, 0 SYSTEM FAILURE), live pacing (applied while running; invalid value refused), Demo Mode (per-image categories), history, analytics, CSV / ZIP export, deletion and the rule-based assistant all checked |
+| `-Models` on the fresh clone (`--edge-limit 40`) | EfficientAD-S within 1e-4 (largest 1.38e-5); PatchCore 30/30 categories loaded and self-checked; PatchCore scores vs stored GPU scores: 3 of 40 slightly over the strict 1e-5 (largest 1.34e-5, the known CPU/GPU rounding difference of section 16; no decision affected) |
+| `-Pipeline` on the fresh clone | started (134 s) and the Parts line passed (36 inspections, 12 escalated, 0 SYSTEM FAILURE); stopped before the outage, timeout and recovery steps |
 
-- The 8 skips: the opt-in live hosted test (`PIAD_TEST_HF_LIVE=1` + `HF_TOKEN`); 5 need `PIAD_GPU_TESTS=1` (real models inside pytest; the models were tested with `-Models`, `-Pipeline` and
-  the real application instead), and 2 of them also the full-precision Qwen model of the Linux installation; 1 needs
-  Chrome as well; 1 needs a computer **without** a camera (this PC has 2).
-- The browser tests (headless Chrome) run on this PC. Under heavy memory pressure (the whole stack and the language
-  model loaded at the same time) two of them timed out once; they pass when the PC is not busy.
+- The 5 skips: 4 need `PIAD_GPU_TESTS=1` (real models inside pytest; covered by `-Models` and the fresh-clone run), 1
+  needs a computer **without** a camera (this PC has 2).
 
-Earlier results (2026-11-14, before the upgrade): `-RealModels` 337 passed, 5 failed (optional hosted-model client
-not installed), 20 skipped; `-Models` and `-Pipeline` all passed. One dashboard test then failed in 1 of 6 runs because
+Earlier results (2026-11-14): `-RealModels` 337 passed, 5 failed (an optional package of that version not
+installed), 20 skipped; `-Models` and `-Pipeline` passed. One dashboard test then failed in 1 of 6 runs because
 two live-update events can be sent out of decision order with two inspection workers; this affects only the order of
 live notifications, never decisions or stored records.
 
