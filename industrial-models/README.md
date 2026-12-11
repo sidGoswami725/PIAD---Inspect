@@ -11,35 +11,32 @@ absolute path, so the project works wherever it is cloned. To keep the weights s
 ## Installing the weights
 
 The weights are about 3.1 GB (34 files). That is too large for the Git repository (GitHub refuses files over 100 MB,
-and 17 of these files are bigger), so a **complete copy of this folder, weights included, is shared on Google
-Drive**; the link is in the main [README](../README.md#running-on-another-pc-from-github).
+and 17 of these files are bigger), so a **complete copy of this folder, weights included, is shared separately**
+(see the main [README](../README.md#running-on-another-pc-from-github)).
 
-1. Download the `industrial-models` folder from Google Drive. Google Drive delivers a large folder as one or more
-   `.zip` files; you do not need to extract them.
-2. Install it (the folder or the `.zip` files can be anywhere, for example in `Downloads`):
+1. Put that `industrial-models` folder into the project folder (merge it with this one; identical files can be
+   replaced or skipped), or next to the project folder.
+2. Run the installer, or only the model step:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\install_windows.ps1 -ModelsFrom "$HOME\Downloads"          # during installation
-powershell -ExecutionPolicy Bypass -File scripts\install_models_windows.ps1 -From "$HOME\Downloads"         # weights only
+powershell -ExecutionPolicy Bypass -File scripts\install_windows.ps1              # full installation
+powershell -ExecutionPolicy Bypass -File scripts\install_models_windows.ps1       # model files only
 ```
 
 ```bash
-.venv/bin/python scripts/install_models.py --from ~/Downloads                                          # Linux
+.venv/bin/python scripts/install_models.py                                       # Linux
 ```
 
-The script finds the 34 files below the given folder by their path inside `industrial-models` (`checkpoints/...`,
-`pretrained/...`), in plain folders or inside the `.zip` files, so it does not matter how the download was saved or
-extracted. Each file is checked against [`MODEL_FILES.sha256`](MODEL_FILES.sha256) before it is installed, and the
-trained checkpoints are made read-only (the registry refuses writable checkpoints). It can be repeated safely.
-Expected last line:
+The script checks each of the 34 files against [`MODEL_FILES.sha256`](MODEL_FILES.sha256) (if the folder is next to
+the project, it copies them in first) and makes the trained checkpoints read-only (the registry refuses writable
+checkpoints). It can be repeated safely. Expected last line:
 
 ```
 OK: all 34 model files in ...\industrial-models are present and verified; checkpoints are read-only.
 ```
 
-Instead, you can also copy the downloaded folder's `checkpoints\` and `pretrained\` into this folder by hand and run
-`scripts\install_models_windows.ps1` without `-From`: it then only verifies the files and sets them read-only. To check
-an installation at any time: `scripts\install_models_windows.ps1 -Verify`.
+The folder can also be elsewhere (a USB disk): `scripts\install_models_windows.ps1 -From <folder that contains it>`.
+To check an installation at any time: `scripts\install_models_windows.ps1 -Verify`.
 
 ## Folder layout
 
@@ -56,8 +53,8 @@ industrial-models/
 │   └── model_registry.yaml       IMMUTABLE registry: the 5 model entries the application uses
 ├── evaluation/<run>/results.json         stored decision thresholds (tau) per category
 ├── predictions/<run>/image_scores.csv    stored per-image scores (validation scores, reference scores)
-├── checkpoints/                  trained checkpoints        (from the Google Drive copy; git-ignored)
-└── pretrained/                   pretrained networks        (from the Google Drive copy; git-ignored)
+├── checkpoints/                  trained checkpoints        (separate model folder; git-ignored)
+└── pretrained/                   pretrained networks        (separate model folder; git-ignored)
 ```
 
 ## The models

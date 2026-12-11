@@ -1,8 +1,8 @@
 # Install and verify the model weights in industrial-models\ (Windows wrapper of scripts\install_models.py).
 #
-#   powershell -ExecutionPolicy Bypass -File scripts\install_models_windows.ps1 -From <folder>   # the folder downloaded
-#                       from Google Drive (or the folder holding the .zip file(s) Google Drive made of it)
-#   powershell -ExecutionPolicy Bypass -File scripts\install_models_windows.ps1                  # files already in place
+#   powershell -ExecutionPolicy Bypass -File scripts\install_models_windows.ps1                  # the separate
+#                       industrial-models folder was put into the project folder (merged) or next to it
+#   powershell -ExecutionPolicy Bypass -File scripts\install_models_windows.ps1 -From <folder>   # it is somewhere else
 #   powershell -ExecutionPolicy Bypass -File scripts\install_models_windows.ps1 -Verify          # check only
 #
 # 34 files, about 3.1 GB. Every file is checked against industrial-models\MODEL_FILES.sha256; the trained checkpoints

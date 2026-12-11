@@ -1,15 +1,13 @@
 """Install and verify the model weights in industrial-models/ (Windows and Linux; Python standard library only).
 
-    python scripts/install_models.py --from D    # copy the weights from D: the industrial-models folder downloaded from
-                                                 # Google Drive, a folder containing it, or a folder holding the .zip
-                                                 # file(s) Google Drive produced for it (no need to extract them)
-    python scripts/install_models.py             # the files were already put into industrial-models/: verify them
+    python scripts/install_models.py             # the separate industrial-models folder was put into this project
+                                                 # folder (merged) or next to it: verify / copy the weights
+    python scripts/install_models.py --from D    # take the weights from folder D instead (e.g. a USB disk)
     python scripts/install_models.py --verify    # only check the installed files; change nothing
 
 The weights (34 files, about 3.1 GB: 30 PatchCore checkpoints, 2 EfficientAD-S checkpoints, 2 pretrained networks) are
 too large for the Git repository; they are distributed separately as a complete copy of the industrial-models folder
-(see industrial-models/README.md). The files are found by their path inside that folder (checkpoints/..., pretrained/...),
-wherever they are below D, so it does not matter how the download was extracted (one folder or several, or not at all).
+(see industrial-models/README.md). The files are found by their path inside that folder (checkpoints/..., pretrained/...).
 Every file is checked against industrial-models/MODEL_FILES.sha256 before it is installed, and the trained checkpoints
 are made read-only (the model registry refuses writable checkpoint files). Files already installed and correct are left
 alone, so the command can be repeated.
@@ -33,9 +31,9 @@ MODELS = models_dir()
 MANIFEST = MODELS / "MODEL_FILES.sha256"
 INCOMING = MODELS / "_incoming"
 CHUNK = 1 << 20
-HOW = ("Download the 'industrial-models' folder from the project's Google Drive link (README.md, 'Running on another "
-       "PC'), then run: python scripts/install_models.py --from <download folder>  (Windows: "
-       "scripts\\install_windows.ps1 -ModelsFrom <download folder>)")
+SIBLING = ROOT.parent / "industrial-models"         # the separate model folder placed next to the project folder
+HOW = ("Put the separate 'industrial-models' model folder (README.md, 'Running on another PC') into this project folder "
+       f"({ROOT}) or next to it, and run this again; or use --from <folder that contains it>.")
 
 
 def sha256(p: Path) -> str:
@@ -168,7 +166,7 @@ def finish(files: dict[str, str], cache: dict, verify_only: bool) -> int:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--from", dest="src", help="folder with the downloaded industrial-models folder or its .zip file(s)")
+    ap.add_argument("--from", dest="src", help="folder that contains the industrial-models model folder (default: next to this project)")
     ap.add_argument("--verify", action="store_true", help="only verify the installed files")
     a = ap.parse_args(argv)
 
@@ -182,8 +180,10 @@ def main(argv=None) -> int:
         return finish(files, cache, False)
     print(f"{len(missing)} of {len(files)} model files missing or different")
     if not a.src:
-        print(HOW)
-        return 1
+        if not SIBLING.is_dir():
+            print(HOW)
+            return 1
+        a.src = str(SIBLING)
     src = Path(a.src).expanduser().resolve()
     if not src.is_dir():
         print(f"FAILED: {src} is not a folder. {HOW}")

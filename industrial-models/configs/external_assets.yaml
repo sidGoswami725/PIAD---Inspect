@@ -1,6 +1,6 @@
 # External (non-Hugging-Face) assets: provenance record. Verified 2026-11-10 before the development download (D55);
 # nothing is downloaded implicitly (anomalib's own auto-download paths are never used). The released application
-# gets the teacher file from the Google Drive copy of industrial-models (industrial-models/README.md).
+# gets the teacher file from the separate industrial-models model folder (industrial-models/README.md).
 assets:
   efficientad_teacher_weights:
     kind: archive

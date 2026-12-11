@@ -119,7 +119,7 @@ What it does, step by step (the same commands can be run by hand):
 .\.venv\Scripts\python.exe -m pip install --require-hashes --no-deps -r requirements-windows-service.lock.txt
 .\.venv\Scripts\python.exe -m pip install -e . --no-deps
 .\.venv\Scripts\python.exe -m pip check
-.\.venv\Scripts\python.exe scripts\install_models.py --from "$HOME\Downloads"   # model weights (section 5)
+.\.venv\Scripts\python.exe scripts\install_models.py     # model weights (section 5)
 ```
 
 | Lock file | Contents |
@@ -142,23 +142,21 @@ Expected: `2.14.0+cpu False`.
 ## 5. Model weights
 
 The 34 weight files (32 trained checkpoints and 2 pretrained networks, 3.1 GB) live in `industrial-models\checkpoints`
-and `industrial-models\pretrained`. They are too large for the Git repository; a complete copy of the
-`industrial-models` folder is shared on Google Drive (link in the README, "Running on another PC"). Download the whole
-folder (Google Drive gives one or more `.zip` files; they do not need to be extracted) and pass the folder that holds
-the download to the installer (`install_windows.ps1 -ModelsFrom "$HOME\Downloads"`), or by hand:
+and `industrial-models\pretrained`. They are too large for the Git repository and are shared separately as a complete
+`industrial-models` folder (README, "Running on another PC"). Put that folder into the project folder (merge it with the
+one already there; identical files can be replaced or skipped) or next to the project folder; the installer does the
+rest. By hand:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\install_models_windows.ps1 -From "$HOME\Downloads"
+powershell -ExecutionPolicy Bypass -File scripts\install_models_windows.ps1
 ```
 
-- It installs only what is missing or wrong: it finds the 34 files below the given folder (plain or inside the `.zip`
-  files), checks each against `industrial-models\MODEL_FILES.sha256` before copying it, and marks the 32 trained
-  checkpoints **read-only** (the application refuses writable checkpoints).
+- It checks each of the 34 files against `industrial-models\MODEL_FILES.sha256` (copying it in first if the folder is
+  next to the project) and marks the 32 trained checkpoints **read-only** (the application refuses writable
+  checkpoints). It changes only what is missing or wrong.
 - Expected last line: `OK: all 34 model files in ...\industrial-models are present and verified; checkpoints are read-only.`
-- Files reported missing: the download is incomplete (Google Drive splits large folders into several `.zip` files);
-  download all parts into the same folder and run it again.
-- No internet on this PC: download on another computer and copy the download (or another installation's
-  `industrial-models` folder) over on a USB disk; use that folder with `-From`.
+- The folder is somewhere else (a USB disk): `scripts\install_models_windows.ps1 -From <folder that contains it>`
+  (the installer: `-ModelsFrom`).
 
 Check the installed files at any time (changes nothing):
 
@@ -395,9 +393,9 @@ actuator command, the database is closed. Then it stops the cloud service. A cle
 | pip: `No matching distribution found for torch==2.14.0+cpu` | No internet, or a proxy blocks download.pytorch.org | Connect and run the installer again |
 | `check`: `[FAIL] lock ...: ... differ` | Packages changed by hand | Run the installer again (it reinstalls the pinned versions) |
 | `check`: `[FAIL] model registry and checkpoints: ... writable` | A checkpoint lost its read-only flag | `powershell -ExecutionPolicy Bypass -File scripts\install_models_windows.ps1` (sets it again; copies nothing) |
-| `check`: `[FAIL] model registry and checkpoints: ... SHA-256 changed / missing` or `[FAIL] pretrained networks` | Damaged or missing model file | `scripts\install_models_windows.ps1 -From <folder with the Google Drive download>` (replaces only the damaged or missing files) |
-| `install_models`: `FAIL missing: checkpoints/...` | The Google Drive download is incomplete or `-ModelsFrom` / `-From` points to the wrong folder | Download every `.zip` part of the `industrial-models` folder into one folder and pass that folder |
-| `install_models`: `skipped ... (SHA-256 differs ...)` or `not a readable .zip` | A damaged or unfinished Google Drive download | Download that `.zip` part again and run it again |
+| `check`: `[FAIL] model registry and checkpoints: ... SHA-256 changed / missing` or `[FAIL] pretrained networks` | Damaged or missing model file | put the separate `industrial-models` folder into the project folder, then `scripts\install_models_windows.ps1` (replaces only the damaged or missing files) |
+| `install_models`: `FAIL missing: checkpoints/...` | The separate `industrial-models` folder is not in (or next to) the project folder, or is incomplete | Copy the complete folder there (merge) and run it again |
+| `install_models`: `skipped ... (SHA-256 differs ...)` | A damaged copy of a model file | Copy that file from the original model folder again |
 | `check`: folder root 'piad' (PIAD dataset) missing; no **Mixed demo line** button | Dataset not set up (optional) | Section 6 (`$env:PIAD_DATASET_ROOT`), then section 7 |
 | `check`: `[WARN] demo folder ...: missing` | Demo images not restored (Demo Mode unavailable; everything else works) | Sections 6 and 7 |
 | `check`: `[FAIL] demo folder ...: changed` | A demo image differs from its manifest | Run `scripts\restore_demo_folders.py` again (section 7) |

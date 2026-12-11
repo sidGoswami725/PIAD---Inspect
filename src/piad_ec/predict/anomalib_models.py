@@ -80,7 +80,7 @@ def verify_weights(path: Path, sha256: str) -> None:
     path = Path(path)
     if not path.is_file():
         raise FileNotFoundError(f"pretrained weights not found at {path}. They are not downloaded automatically; "
-                                "install them with: python scripts/install_models.py --from <downloaded industrial-models folder> (industrial-models/README.md).")
+                                "install them: put the separate industrial-models model folder into the project folder, then run python scripts/install_models.py (industrial-models/README.md).")
     got = sha256_file(path)
     if got != sha256:
         raise ValueError(f"weights checksum mismatch for {path}: {got} != {sha256}")
