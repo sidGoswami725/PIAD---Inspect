@@ -1,9 +1,5 @@
 # Final Project Elective presentation
 
-- [PIAD_Inspect_Final_Presentation.pptx](PIAD_Inspect_Final_Presentation.pptx): editable slides (16 slides, speaker
-  notes on every slide). The charts are native PowerPoint charts, so you can edit their values in PowerPoint.
-- [PIAD_Inspect_Final_Presentation.pdf](PIAD_Inspect_Final_Presentation.pdf): the same slides as a PDF.
-
 The presentation covers the research behind this repository: the first supervised approach, the PIAD dataset and its
 audit, the anomaly-detection method, PaDiM vs PatchCore, the EfficientAD-S edge pilot, thresholds, viewpoints and
 lighting, the edge-cloud routing, the system validation and the limitations. The web application gets one slide.
@@ -23,7 +19,3 @@ lighting, the edge-cloud routing, the system validation and the limitations. The
 
 `figures/valve_b0_score_distribution.png` (slide 9) is a histogram of PatchCore scores on Real/CL/01Valve. It contains
 no dataset images. The slides contain no PIAD images, because no licence was found for the dataset.
-
-## To complete before presenting
-
-- Title slide: add the guide's name.
