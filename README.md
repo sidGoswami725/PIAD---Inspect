@@ -14,19 +14,20 @@ API key, account or cloud service: everything runs on the local computer.
 
 1. [Features](#features)
 2. [Architecture](#architecture)
-3. [Prerequisites](#prerequisites)
-4. [Quick start on Windows](#quick-start-on-windows)
-5. [Running on another PC (from GitHub)](#running-on-another-pc-from-github)
-6. [Configuration and environment variables](#configuration-and-environment-variables)
-7. [Inspection assistant](#inspection-assistant)
-8. [Running the application](#running-the-application)
-9. [Models and data](#models-and-data)
-10. [Linux with an NVIDIA GPU](#linux-with-an-nvidia-gpu)
-11. [Tests](#tests)
-12. [Troubleshooting](#troubleshooting)
-13. [What is validated, and limitations](#what-is-validated-and-limitations)
-14. [Licensing](#licensing)
-15. [Repository layout](#repository-layout)
+3. [Research summary and presentation](#research-summary-and-presentation)
+4. [Prerequisites](#prerequisites)
+5. [Quick start on Windows](#quick-start-on-windows)
+6. [Running on another PC (from GitHub)](#running-on-another-pc-from-github)
+7. [Configuration and environment variables](#configuration-and-environment-variables)
+8. [Inspection assistant](#inspection-assistant)
+9. [Running the application](#running-the-application)
+10. [Models and data](#models-and-data)
+11. [Linux with an NVIDIA GPU](#linux-with-an-nvidia-gpu)
+12. [Tests](#tests)
+13. [Troubleshooting](#troubleshooting)
+14. [What is validated, and limitations](#what-is-validated-and-limitations)
+15. [Licensing](#licensing)
+16. [Repository layout](#repository-layout)
 
 ## Features
 
@@ -80,6 +81,23 @@ image ──► EDGE: EfficientAD-S in the backend (score + heatmap)
 | Operator tool | `python -m piad_ec.ops` (check, up, down, status, present, cloud-stop / cloud-start), wrapped by `scripts\*_windows.ps1` and `scripts/demo.sh` |
 
 There is no separate frontend server: the backend serves the dashboard. Everything listens on `127.0.0.1` only.
+
+## Research summary and presentation
+
+The models in this repository come from the research part of the project:
+
+- **Dataset audit.** In the official PIAD split, 349 of the 895 good test images are effectively identical to a
+  training image. We report results on a corrected split that removes those training images. On it, PatchCore's mean
+  image AUROC on the Sim categories falls from 0.898 to 0.810.
+- **Cloud model.** PatchCore was stronger than PaDiM in 12 of 13 Real and 14 of 16 Sim categories. The production
+  models reach a mean image AUROC of 0.851 over the 30 categories (seed 0, corrected split).
+- **Thresholds.** A threshold set for 5 % false rejections on held-out viewpoints gave 0–78 % on the Real test images.
+  Ranking quality alone does not give good decisions. Thresholds need at least 3 validation viewpoint blocks.
+- **Edge model.** EfficientAD-S is smaller and faster but weaker (image AUROC 0.706 on Parts), and it fails under a
+  lighting change (0.282 on Filter), so it remains an experimental pilot.
+
+The final presentation (editable PPTX and PDF) and the sources of its numbers are in
+[docs/presentation/](docs/presentation/).
 
 ## Prerequisites
 
@@ -377,7 +395,7 @@ scripts/      Windows: *_windows.ps1 / .cmd, verify_*_windows.py; Linux: demo.sh
               install_models.py, restore_demo_folders.py, 30_system_e2e.py
 data/demo/    demo-folder manifests; data/app/ = runtime data (git-ignored)
 docs/         guides: WINDOWS_SETUP, INSTALLATION, MODEL_SETUP, RUN_SYSTEM, END_TO_END_TESTING, CAMERA_SETUP,
-              ASSISTANT_GUIDE, TROUBLESHOOTING
+              ASSISTANT_GUIDE, TROUBLESHOOTING; presentation/ = final project presentation (PPTX, PDF)
 tests/        automated tests (pytest)
 requirements*.txt / *.in   pinned dependencies: Linux (CUDA) locks and requirements-windows-*.lock.txt (CPU)
 ```
