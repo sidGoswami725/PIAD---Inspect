@@ -11,9 +11,6 @@ const MIME = ["image/png", "image/jpeg", ""];        // "" = browser could not t
 function build() {                                  // DOM built with el(): no HTML strings
   return [
     el("div", { class: "card-h" }, el("h2", null, icon("upload"), "Inspect one image"), el("span", { class: "sub", text: "PNG or JPEG" })),
-    el("p", { class: "hint", text: "Inspect a single photo, for example one taken with a phone. It goes through the same models and "
-      + "routing as the line and is saved to the history. Objects other than the trained PIAD parts are out of distribution: "
-      + "the result shows the process, not a reliable quality verdict." }),
     el("div", { class: "row" },
       el("label", { class: "field wide" }, "Image file", el("input", { id: "up-file", type: "file", accept: ".png,.jpg,.jpeg,image/png,image/jpeg" })),
       el("label", { class: "field" }, "Product category", el("select", { id: "up-category" }))),

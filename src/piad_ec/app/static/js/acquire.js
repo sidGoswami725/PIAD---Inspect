@@ -30,7 +30,6 @@ const TEMPLATE = `
   <button class="btn sm" id="quick-demo-btn" type="button">Use</button></div>
 <label class="field">Product category<select id="category"></select></label>
 <div class="pane" data-pane="folder" id="pane-folder">
-  <p class="hint">Replays the images of a folder in a fixed order. When the queue is full, reading pauses, so no image is skipped.</p>
   <div class="row"><label class="field">Location<select id="folder-root"></select></label></div>
   <div class="folder"><div class="crumbs" id="folder-crumbs"></div><ul class="dirs" id="folder-dirs"></ul><div class="dirinfo" id="folder-info"></div></div>
   <div class="opts"><label class="check"><input type="checkbox" id="folder-recursive"> Include sub-folders</label></div>
@@ -78,7 +77,7 @@ const TEMPLATE = `
 <div class="message" id="message" role="status"></div>
 <div class="panel-sec" id="pacing">
   <span class="section-title">Live pacing</span>
-  <div id="pacing-body"><p class="pacing-off">Start a session to change its pace while it runs; no restart needed.</p></div>
+  <div id="pacing-body"><p class="pacing-off"></p></div>
 </div>`;
 
 export function message(text, kind) {
@@ -449,7 +448,7 @@ function renderPacing(v) {
   const live = v && ["created", "running", "paused"].includes(v.state) && LIMITS[v.source_type];
   if (!live) {
     if (pace.sid !== null || !body.querySelector(".pacing-off")) {
-      body.replaceChildren(el("p", { class: "pacing-off", text: "Start a session to change its pace while it runs; no restart needed." }));
+      body.replaceChildren(el("p", { class: "pacing-off" }));
     }
     Object.assign(pace, { sid: null, source: null, version: null, pending: false });
     if (pace.apply) pace.apply.cancel();

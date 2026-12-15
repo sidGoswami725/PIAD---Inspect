@@ -107,17 +107,6 @@ export async function mount(root, app) {
       el("span", null, e.item_id ? el("a", { href: `#/inspection/${e.item_id}`, class: "mono", text: e.item_id.slice(0, 8) }) : null, " ",
         el("span", { class: "muted", text: fmtDetail(e.detail).slice(0, 260) })))))
       : el("p", { class: "muted", text: "No operational errors recorded." }));
-    const f4 = (x) => (x === null || x === undefined ? "—" : Number(x).toFixed(4));
-    const policy = m ? el("div", { class: "card flush", id: "sys-policy" }, el("div", { class: "card-h pad-h" }, el("h2", null, icon("gate"), "Routing policy"),
-      el("span", { class: "sub", text: `${m.routing.length} product categories · ${m.routing.filter((r) => r.thresholds.cloud_only).length} inspected by PatchCore only` })),
-    el("div", { class: "table-wrap" }, el("table", { class: "tbl" },
-      el("thead", null, el("tr", null, ...["Category", "Models", "Edge: normal ≤", "Edge: anomaly >", "Cloud: reject >", "Policy"].map((h, i) => el("th", { class: i >= 2 && i <= 4 ? "r" : null, text: h })))),
-      el("tbody", null, ...m.routing.map((r) => el("tr", { id: `sys-policy-${r.category_key.replaceAll("/", "-")}` },
-        el("td", { text: r.category_key }), el("td", { text: r.thresholds.cloud_only ? "PatchCore only" : "EfficientAD-S → PatchCore" }),
-        el("td", { class: "r", text: f4(r.thresholds.normal_at_or_below) }), el("td", { class: "r", text: f4(r.thresholds.anomaly_above) }),
-        el("td", { class: "r", text: f4(r.thresholds.cloud_tau) }),
-        el("td", null, el("span", { class: "pill " + (r.status === "demo" ? "warn" : "ok"), text: r.status === "demo" ? "demo" : r.status, title: r.label }))))))),
-    el("p", { class: "note small pad-h", text: "Demo routing: thresholds derived from validation images, not a calibrated production policy. PatchCore-only categories use the stored PatchCore validation threshold (5 % false-rejection rate)." })) : null;
     // station hardware
     const h = s.host || {};
     const station = card("Station computer", "the machine running the inspection service", kv("sys-host", [
@@ -136,7 +125,7 @@ export async function mount(root, app) {
         ["Access", "read-only"],
       ]) : unavailable());
     body.replaceChildren(el("div", { class: "grid g-3" }, health, cloud, acq), el("div", { class: "grid g-3" }, station, gpu, assistantCard),
-      edge, el("div", { class: "grid g-2" }, latency, errors), policy || el("div"));
+      edge, el("div", { class: "grid g-2" }, latency, errors));
   }
 
   const stop = poll(load, 5000);                              // every 5 s while the tab is visible

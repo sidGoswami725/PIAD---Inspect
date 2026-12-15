@@ -150,6 +150,7 @@ def test_insecure_origin_explains_the_secure_context_requirement(served):
         c.open(f"http://workstation.test:{port}/acquisition")
         c.wait_for("document.getElementById('category').options.length > 0")
         assert c.eval("window.isSecureContext") is False
-        assert c.eval("document.getElementById('cam-enable').disabled") is True
+        # the check runs at the end of the panel's set-up (after the system status call), not with the category list
+        c.wait_for("document.getElementById('cam-enable').disabled === true")
         n = c.text("secure-notice")
         assert "not a secure context" in n and "SSH tunnel" in n

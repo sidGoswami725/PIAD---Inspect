@@ -267,7 +267,7 @@ def test_assistant_page(world):
         c.open(f"{srv.url}/app/#/assistant")
         c.wait_for("document.getElementById('assistant-empty') !== null", timeout=20)
         assert c.eval("document.querySelectorAll('#assistant-thread .a-card').length") == 0            # nothing fabricated
-        assert "rule-based" in c.text("assistant-state") and "no language model" in c.text("assistant-mode")
+        assert "rule-based" in c.text("assistant-state") and c.eval("document.getElementById('assistant-mode') === null")
         c.eval("[...document.querySelectorAll('#assistant-examples .chip-btn')].find(b => b.textContent.includes('performed today')).click()")
         c.wait_for("document.querySelectorAll('#assistant-thread .a-card:not(.loading-card)').length === 1", timeout=15)
         card = c.text("assistant-thread")

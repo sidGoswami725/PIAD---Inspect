@@ -11,13 +11,13 @@ import * as api from "./api.js";
 import { $, el, setChip, sentence } from "./ui.js";
 
 const PAGES = {
-  live: { title: "Live inspection", sub: "Run the line: choose an image source, watch every part inspected and decided", load: () => import("./live.js") },
-  history: { title: "Inspection history", sub: "Every recorded inspection: search, review, export or remove", load: () => import("./history.js") },
+  live: { title: "Live inspection", load: () => import("./live.js") },
+  history: { title: "Inspection history", load: () => import("./history.js") },
   inspection: { title: "Inspection detail", sub: "Complete record of one inspection decision", load: () => import("./detail.js"), nav: "history" },
-  overview: { title: "Production overview", sub: "Throughput, outcomes, quality and latency for any time range", load: () => import("./overview.js") },
-  assistant: { title: "Assistant", sub: "Ask about results, defects and maintenance (rule-based answers from the stored records)", load: () => import("./assistant.js") },
-  system: { title: "System health", sub: "Services, models, routing policy, station hardware and measured latency", load: () => import("./system.js") },
-  data: { title: "Data management", sub: "Storage use, exports and safe removal of recorded inspections", load: () => import("./data.js") },
+  overview: { title: "Production overview", load: () => import("./overview.js") },
+  assistant: { title: "Assistant", load: () => import("./assistant.js") },
+  system: { title: "System health", load: () => import("./system.js") },
+  data: { title: "Data management", load: () => import("./data.js") },
 };
 
 // ------------------------------------------------------------------ tiny event hub
@@ -154,12 +154,6 @@ async function route() {
 }
 
 async function init() {
-  const root = await api.get("/system/status");
-  if (root.ok) {
-    const v = root.data.version || {};
-    $("build").textContent = v.git_commit ? v.git_commit.slice(0, 7) : (v.package ? `v${v.package}` : "local");
-    $("build").title = [v.api, v.git_commit, v.git_dirty ? "with local changes" : ""].filter(Boolean).join(" · ");
-  }
   window.addEventListener("hashchange", route);
   connect();
   refreshStatus();

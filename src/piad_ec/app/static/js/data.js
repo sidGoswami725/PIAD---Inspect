@@ -33,10 +33,7 @@ export async function mount(root, app) {
     el("div", { class: "stack" },
       el("div", { class: "card" }, el("div", { class: "card-h" }, el("h2", null, icon("database"), "Storage"), el("span", { class: "sub", id: "data-total" })), storageBox),
       el("div", { class: "card" }, el("div", { class: "card-h" }, el("h2", null, icon("layers"), "Stored records")), countsBox),
-      el("div", { class: "card" }, el("div", { class: "card-h" }, el("h2", null, icon("archive"), "Unreferenced files")), orphanBox),
-      el("div", { class: "protected", id: "data-protected" }, icon("shield"),
-        el("div", null, el("b", { text: "Protected: " }), "model weights, the PIAD dataset, demo folders, configuration and logs are never deleted here. " +
-          "Deletions are refused for the running session and for parts decided in the last few seconds, and each one is written to the audit log.")))));
+      el("div", { class: "card" }, el("div", { class: "card-h" }, el("h2", null, icon("archive"), "Unreferenced files")), orphanBox))));
 
   async function loadStorage() {
     const r = await api.get("/data/storage");

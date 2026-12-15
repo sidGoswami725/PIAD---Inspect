@@ -126,7 +126,7 @@ The left menu has these pages:
 | **Live inspection** | Start and control image acquisition; each new inspection appears with its image, scores, heatmaps and decision. |
 | **Production overview** | Counts, rates, a chart over time, per-category and per-source tables, latency, reliability; CSV exports. |
 | **Inspection history** | Every stored inspection, with filters; click a row for its detail page. |
-| **System health** | Backend, cloud service, acquisition, models, GPU, latency, routing policy, recent errors. |
+| **System health** | Backend, cloud service, acquisition, models, GPU, latency, recent errors. |
 | **Assistant** | Questions about the stored records ([ASSISTANT_GUIDE.md](ASSISTANT_GUIDE.md)). |
 
 The bottom-left corner always shows: Routing **DEMO policy**, Edge model **EXPERIMENTAL**, Actuator **simulated**.
